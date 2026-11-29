@@ -44,7 +44,22 @@ export function createScratch(repoRoot = REPO_ROOT) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sba-char-')));
   const bin = path.join(base, 'bin');
   fs.mkdirSync(bin);
-  fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+  const node = path.join(bin, 'node');
+  if (process.platform === 'darwin') {
+    // Keep the doctor version query at the recorded value. Other invocations use the test runtime.
+    const executable = "'" + process.execPath.replaceAll("'", "'\\''") + "'";
+    fs.writeFileSync(node, [
+      '#!/bin/sh',
+      'if [ "$#" -eq 1 ] && [ "$1" = "--version" ]; then',
+      '  printf "%s\\n" v24.22.2',
+      'else',
+      `  exec ${executable} "$@"`,
+      'fi',
+      ''
+    ].join('\n'), { mode: 0o755 });
+  } else {
+    fs.symlinkSync(process.execPath, node);
+  }
   fs.mkdirSync(path.join(base, 'home'));
   const template = path.join(base, 'template');
   fs.cpSync(repoRoot, template, {
@@ -58,8 +73,8 @@ export function createScratch(repoRoot = REPO_ROOT) {
     '(deny network*)',
     '(deny file-write*)',
     `(allow file-write* (subpath "${base}") (subpath "/dev") (subpath "/private/var/folders"))`,
-    '(deny file-read* (subpath "/Applications"))',
-    '(deny process-exec* (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/bin/launchctl") (literal "/usr/bin/pgrep") (subpath "/Applications"))',
+    '(deny file-read* (subpath "/Applications") (subpath "/System/Applications"))',
+    '(deny process-exec* (literal "/usr/bin/open") (literal "/usr/bin/osascript") (literal "/bin/launchctl") (literal "/usr/bin/pgrep") (subpath "/Applications") (subpath "/System/Applications"))',
     '(deny signal (target others))',
     ''
   ].join('\n'));

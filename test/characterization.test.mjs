@@ -37,7 +37,7 @@ test('CLI and MCP outputs match the recorded digests', { skip: platformSkip, tim
   const mismatches = [];
   try {
     await runPool(selected, 8, async (testCase) => {
-      const actual = stripRaw(await runCase(scratch, testCase, { sandbox: testCase.tier !== 'safe' }));
+      const actual = stripRaw(await runCase(scratch, testCase, { sandbox: process.platform === 'darwin' }));
       const expected = golden.cases[testCase.id];
       if (JSON.stringify(actual) !== JSON.stringify(expected)) {
         mismatches.push(`${testCase.id}: expected ${JSON.stringify(expected)} actual ${JSON.stringify(actual)}`);
