@@ -1240,7 +1240,7 @@
   "src/policy.mjs": {
    "DEFAULT_POLICY_PATH": {
     "kind": "object",
-    "valueSha256": "b52ec52fed068d6798da90b135ecc7f9ef5d7b3dd13243521d5583701b707e52"
+    "valueSha256": "5544038c7955e661fda325068373569441f162b42e1e6277f6d71cf434262ed1"
    },
    "allowedDomains": {
     "kind": "function",

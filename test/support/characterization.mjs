@@ -158,8 +158,11 @@ export async function runPool(items, limit, worker) {
 
 // Export surface of an ES module: name, kind and, for functions, length and a
 // hash of the source text. Classes and plain values are hashed structurally.
-export async function exportSurface(file) {
-  const namespace = await import(pathToFileURL(file).href);
+export async function exportSurface(file, repoRoot = REPO_ROOT) {
+  const moduleUrl = pathToFileURL(file);
+  const namespace = await import(moduleUrl.href);
+  const isPolicyModule = moduleUrl.href === pathToFileURL(path.join(repoRoot, 'src', 'policy.mjs')).href;
+  const repoUrl = pathToFileURL(`${path.resolve(repoRoot)}${path.sep}`).href;
   const surface = {};
   for (const name of Object.keys(namespace).sort()) {
     const value = namespace[name];
@@ -170,7 +173,13 @@ export async function exportSurface(file) {
         sourceSha256: sha256(Function.prototype.toString.call(value))
       };
     } else {
-      surface[name] = { kind: typeof value, valueSha256: sha256(JSON.stringify(value) ?? String(value)) };
+      // Keep the policy URL's destination and URL suffixes while dropping the checkout path.
+      const isRepoPolicyUrl = isPolicyModule && name === 'DEFAULT_POLICY_PATH'
+        && value instanceof URL && value.protocol === 'file:' && value.href.startsWith(repoUrl);
+      const serialized = isRepoPolicyUrl
+        ? `repo-file:${value.href.slice(repoUrl.length)}`
+        : JSON.stringify(value) ?? String(value);
+      surface[name] = { kind: typeof value, valueSha256: sha256(serialized) };
     }
   }
   return surface;

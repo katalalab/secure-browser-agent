@@ -5,7 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   REPO_ROOT, createScratch, destroyScratch, exportSurface, loadFixture, runCase, runPool, sha256, stripRaw
 } from './support/characterization.mjs';
@@ -65,6 +67,31 @@ test('module export surfaces match the recorded surfaces', async () => {
       assert.deepEqual(have, want, `${file}#${name}: export changed`);
     }
   }
+});
+
+test('policy export fingerprints keep destinations across checkout paths', async (t) => {
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sba-policy-export-')));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+
+  async function fingerprint(checkout, destination) {
+    const repo = path.join(scratch, checkout);
+    const src = path.join(repo, 'src');
+    const file = path.join(src, 'policy.mjs');
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(file, `export const DEFAULT_POLICY_PATH = new URL(${JSON.stringify(destination)}, import.meta.url);\n`);
+    return (await exportSurface(file, repo)).DEFAULT_POLICY_PATH.valueSha256;
+  }
+
+  const policy = '../config/example-policy.json';
+  const expected = await fingerprint('checkout A', policy);
+  assert.equal(await fingerprint('checkout B', policy), expected);
+  assert.notEqual(await fingerprint('renamed', '../config/renamed-policy.json'), expected);
+  assert.notEqual(await fingerprint('query', `${policy}?version=2`), expected);
+
+  const outside = pathToFileURL(path.join(scratch, 'external-sibling', 'config', 'example-policy.json'));
+  assert.equal(await fingerprint('external', outside.href), sha256(JSON.stringify(outside)));
+  const https = new URL('https://example.invalid/example-policy.json');
+  assert.equal(await fingerprint('https', https.href), sha256(JSON.stringify(https)));
 });
 
 test('listMcpTools returns the same tool definitions', async () => {
