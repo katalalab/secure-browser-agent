@@ -95,6 +95,20 @@ export function normalize(text, replacements) {
     .replace(/\b(pid|ppid|elapsed_ms|duration_ms)(=|: ?)\d+/g, '$1$2<N>');
 }
 
+export function normalizeCaseStdout(text, caseId, argv, uid = process.getuid?.()) {
+  if ((caseId === 'bare:chrome-mcp-autostart-plan' || caseId === 'mcp:sba_chrome_mcp_autostart_plan')
+      && Number.isInteger(uid)) {
+    return text.replace(/(^|[\s"'\\])gui\/([0-9]+)(?=$|[\s"'\\/])/g,
+      (token, delimiter, domainUid) => domainUid === String(uid) ? `${delimiter}gui/<UID>` : token);
+  }
+  if ((caseId === 'probe:agent-proof-closeout-status' || caseId === 'probe:completion-proof-bundle-status')
+      && caseId === `probe:${argv[0]}` && argv[1] === '--format' && argv[2] === 'compact') {
+    return text.replace(/^age_seconds: (0|[1-9][0-9]*)$/gm,
+      (line, seconds) => Number.isSafeInteger(Number(seconds)) ? 'age_seconds: <AGE>' : line);
+  }
+  return text;
+}
+
 function spawnStep(scratch, workDir, step, useSandbox) {
   return new Promise((resolve) => {
     const env = {
@@ -137,7 +151,7 @@ export async function runCase(scratch, testCase, { sandbox = false } = {}) {
   const steps = [];
   for (const step of caseSteps(testCase)) {
     const result = await spawnStep(scratch, workDir, step, sandbox);
-    const stdout = normalize(result.stdout, replacements);
+    const stdout = normalizeCaseStdout(normalize(result.stdout, replacements), testCase.id, step.argv);
     const stderr = normalize(result.stderr, replacements);
     steps.push({
       argv: [step.script, ...step.argv].filter(Boolean).join(' ').slice(0, 80),

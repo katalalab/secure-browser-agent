@@ -469,8 +469,8 @@
    {
     "argv": "chrome-mcp-autostart-plan",
     "exit": 0,
-    "stdoutBytes": 4542,
-    "stdoutSha256": "02a7fd513b45440aedc49ff3bc99b0adce23ecc76b5044b7716e644685b58184",
+    "stdoutBytes": 4502,
+    "stdoutSha256": "e5c86a5b4abbef5e6ac076523d0a258b809665507d7fa92b56e50da8f347e094",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -2149,8 +2149,8 @@
    {
     "argv": "mcp-stdio",
     "exit": 0,
-    "stdoutBytes": 9296,
-    "stdoutSha256": "3ab41383014d95edc47f9f10530c126c027b06c0277d34d6024cea8b9f48b05f",
+    "stdoutBytes": 9216,
+    "stdoutSha256": "522ca4fc338384122ebcf78f5c61daf2ea67c595d85df52412efbd0b7fe7260e",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -3197,8 +3197,8 @@
    {
     "argv": "agent-proof-closeout-status --format compact",
     "exit": 0,
-    "stdoutBytes": 7583,
-    "stdoutSha256": "8ae1dc4d7fd975d909efb56088085b3a5be104ae6efb441b76fce86f9c6c5323",
+    "stdoutBytes": 7587,
+    "stdoutSha256": "6ecbfa6635705816e6cbefa323d45ad1652481fafb3cfd05e8cbb80c609f7515",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -3621,8 +3621,8 @@
    {
     "argv": "completion-proof-bundle-status --format compact",
     "exit": 0,
-    "stdoutBytes": 7693,
-    "stdoutSha256": "303ef2ae39aa7e974e8b0f6771c680908ca93c0b18e5d6fe11b6447ebea3dd92",
+    "stdoutBytes": 7697,
+    "stdoutSha256": "728ccafa9005bab46a9bb30c588da7901f67b4825f2e9099f57f524de0f94fac",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }

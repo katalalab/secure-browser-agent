@@ -9,7 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  REPO_ROOT, createScratch, destroyScratch, exportSurface, loadFixture, runCase, runPool, sha256, stripRaw
+  REPO_ROOT, createScratch, destroyScratch, exportSurface, loadFixture, normalizeCaseStdout, runCase, runPool, sha256,
+  stripRaw
 } from './support/characterization.mjs';
 
 const golden = loadFixture('golden.json');
@@ -51,6 +52,32 @@ test('CLI and MCP outputs match the recorded digests', { skip: platformSkip, tim
 
 test('every recorded case still exists in the case list', () => {
   assert.deepEqual(Object.keys(golden.cases).sort(), cases.map((testCase) => testCase.id).sort());
+});
+
+test('Chrome plan fingerprints normalize only the execution user’s GUI domains', () => {
+  for (const id of ['bare:chrome-mcp-autostart-plan', 'mcp:sba_chrome_mcp_autostart_plan']) {
+    for (const uid of [31001, 42002]) {
+      const source = `"gui/${uid}" launchctl print 'gui/${uid}/label' gui/92009 gui/${uid}0 /tmp/gui/${uid}`;
+      const expected = `"gui/<UID>" launchctl print 'gui/<UID>/label' gui/92009 gui/${uid}0 /tmp/gui/${uid}`;
+      assert.equal(normalizeCaseStdout(source, id, [], uid), expected);
+    }
+  }
+  assert.equal(normalizeCaseStdout('gui/31001', 'bare:other-command', [], 31001), 'gui/31001');
+});
+
+test('compact proof status fingerprints normalize only the elapsed age', () => {
+  for (const command of ['agent-proof-closeout-status', 'completion-proof-bundle-status']) {
+    const id = `probe:${command}`;
+    const args = [command, '--format', 'compact'];
+    const output = (age) => `status: stale\nage_seconds: ${age}\nother_age_seconds: 7\n`;
+    assert.equal(normalizeCaseStdout(output(0), id, args), output('<AGE>'));
+    assert.equal(normalizeCaseStdout(output(34), id, args), output('<AGE>'));
+    for (const age of ['none', '-1', '1.5']) {
+      assert.equal(normalizeCaseStdout(output(age), id, args), output(age));
+    }
+    assert.equal(normalizeCaseStdout(output(0), id, [command, '--format', 'json']), output(0));
+    assert.equal(normalizeCaseStdout(output(0), id, [command.replace(/-status$/, ''), '--format', 'compact']), output(0));
+  }
 });
 
 test('module export surfaces match the recorded surfaces', async () => {
