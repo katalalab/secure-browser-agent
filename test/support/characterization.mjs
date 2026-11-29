@@ -167,10 +167,12 @@ export async function exportSurface(file, repoRoot = REPO_ROOT) {
   for (const name of Object.keys(namespace).sort()) {
     const value = namespace[name];
     if (typeof value === 'function') {
+      const source = Function.prototype.toString.call(value);
       surface[name] = {
-        kind: /^class\s/.test(Function.prototype.toString.call(value)) ? 'class' : 'function',
+        kind: /^class\s/.test(source) ? 'class' : 'function',
         length: value.length,
-        sourceSha256: sha256(Function.prototype.toString.call(value))
+        // Function.prototype.toString preserves the checkout's line endings.
+        sourceSha256: sha256(source.replaceAll('\r\n', '\n'))
       };
     } else {
       // Keep the policy URL's destination and URL suffixes while dropping the checkout path.

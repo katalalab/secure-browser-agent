@@ -69,6 +69,19 @@ test('module export surfaces match the recorded surfaces', async () => {
   }
 });
 
+test('function export fingerprints match for LF and CRLF source', async (t) => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'sba-function-export-'));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+
+  const source = 'export function sample() {\n  return 42;\n}\n';
+  const lf = path.join(scratch, 'lf.mjs');
+  const crlf = path.join(scratch, 'crlf.mjs');
+  fs.writeFileSync(lf, source);
+  fs.writeFileSync(crlf, source.replaceAll('\n', '\r\n'));
+
+  assert.deepEqual(await exportSurface(crlf), await exportSurface(lf));
+});
+
 test('policy export fingerprints keep destinations across checkout paths', async (t) => {
   const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sba-policy-export-')));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
@@ -95,13 +108,14 @@ test('policy export fingerprints keep destinations across checkout paths', async
 });
 
 test('listMcpTools returns the same tool definitions', async () => {
-  const { listMcpTools } = await import(path.join(REPO_ROOT, 'src', 'mcp-server.mjs'));
+  const file = path.join(REPO_ROOT, 'src', 'mcp-server.mjs');
+  const { listMcpTools } = await import(pathToFileURL(file).href);
   assert.equal(sha256(JSON.stringify(listMcpTools())), exportsGolden.behavior['src/mcp-server.mjs#listMcpTools']);
 });
 
 test('src/cli.mjs stays an export-free executable entry point declared as the sba bin', () => {
   const source = fs.readFileSync(path.join(REPO_ROOT, 'src', 'cli.mjs'), 'utf8');
-  assert.ok(source.startsWith('#!/usr/bin/env node\n'));
+  assert.match(source, /^#!\/usr\/bin\/env node\r?\n/);
   assert.doesNotMatch(source, /^export\s/m);
   assert.equal(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).bin.sba, './src/cli.mjs');
 });
