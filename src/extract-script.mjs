@@ -65,11 +65,56 @@ return ({
 `;
 }
 
-const OBSERVE_FIELDS = ['title', 'url', 'counts', 'headings', 'links', 'forms', 'controls', 'textSample'];
+function isArrayOf(value, validate) {
+  if (!Array.isArray(value)) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    if (!Object.hasOwn(value, index) || !validate(value[index])) return false;
+  }
+  return true;
+}
+
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function recordOf(shape) {
+  const entries = Object.entries(shape);
+  return value => isRecord(value) && Reflect.ownKeys(value).length === entries.length
+    && entries.every(([key, validate]) => Object.hasOwn(value, key) && validate(value[key]));
+}
+
+const isString = value => typeof value === 'string';
+const isNonemptyString = value => isString(value) && value.length > 0;
+const isCount = value => Number.isSafeInteger(value) && value >= 0;
+const COUNT_FIELDS = ['headings', 'links', 'forms', 'controls', 'tables'];
+
+const isHeading = recordOf({ level: value => ['h1', 'h2', 'h3'].includes(value), text: isNonemptyString });
+const isLink = recordOf({ text: isString, href: isString });
+const controlShape = { tag: isNonemptyString, type: isString, name: isString, id: isString, label: isString };
+const isFormControl = recordOf(controlShape);
+const isControl = recordOf({ ...controlShape, href: isString, selector: isNonemptyString });
+const isForm = recordOf({
+  index: isCount,
+  id: isString,
+  name: isString,
+  method: isNonemptyString,
+  action: isString,
+  controls: value => isArrayOf(value, isFormControl)
+});
+
+const observeValidators = {
+  title: isString, // The document may have no title.
+  url: isNonemptyString,
+  counts: recordOf(Object.fromEntries(COUNT_FIELDS.map(key => [key, isCount]))),
+  headings: value => isArrayOf(value, isHeading),
+  links: value => isArrayOf(value, link => isLink(link) && (link.text !== '' || link.href !== '')),
+  forms: value => isArrayOf(value, isForm),
+  controls: value => isArrayOf(value, isControl),
+  textSample: isString // The document may have no text in its main element or body.
+};
+const OBSERVE_FIELDS = Object.keys(observeValidators);
 
 export function resolveObserveFields(requested, allowed) {
   for (const list of [requested, allowed]) {
-    if (list !== undefined && (!Array.isArray(list) || !list.length || list.some(key => !OBSERVE_FIELDS.includes(key)))) {
+    if (list !== undefined && (!isArrayOf(list, key => OBSERVE_FIELDS.includes(key)) || !list.length)) {
       throw new Error('observe fields must be a nonempty list of known names');
     }
   }
@@ -80,15 +125,17 @@ export function resolveObserveFields(requested, allowed) {
 }
 
 export function selectObservedResult(value, fields) {
+  if (!isRecord(value)) throw new Error('observation unavailable');
   const result = {};
   for (const field of fields) {
-    const item = value?.[field];
-    const valid = ['title', 'url', 'textSample'].includes(field) ? typeof item === 'string'
-      : field === 'counts' ? item && ['headings', 'links', 'forms', 'controls', 'tables'].every(
-        key => Number.isSafeInteger(item[key]) && item[key] >= 0)
-      : Array.isArray(item);
-    if (!valid) throw new Error('observation unavailable');
-    result[field] = item;
+    if (!Object.hasOwn(observeValidators, field) || !Object.hasOwn(value, field)) {
+      throw new Error('observation unavailable');
+    }
+    const item = value[field];
+    if (!observeValidators[field](item)) throw new Error('observation unavailable');
+    result[field] = field === 'counts'
+      ? Object.fromEntries(COUNT_FIELDS.map(key => [key, item[key]]))
+      : item;
   }
   return result;
 }

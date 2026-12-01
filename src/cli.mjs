@@ -3054,23 +3054,28 @@ Safety:
       textLimit: Number(flags['text-limit'] || 600)
     });
     const browserArgs = sessionArgs(policy, profileName, { engine, stateOnly: flags['state-only'], skipAllowedDomains: isDataUrl(url) });
-    // Only the legacy, unscoped read may forward a backend's plain-text response.
-    let result;
+    const read = async () => {
+      await runAgentBrowser([...browserArgs, 'open', url]);
+      return runAgentBrowser([...browserArgs, 'eval', '--stdin'], { stdin: script });
+    };
+    if (!fields) {
+      const result = await read();
+      try {
+        writeOutput(policy, flags, redact(JSON.parse(result.stdout), policy), { ...outputMetadata, url });
+      } catch {
+        process.stdout.write(result.stdout);
+      }
+      return;
+    }
+
     let value;
     try {
-      await runAgentBrowser([...browserArgs, 'open', url]);
-      result = await runAgentBrowser([...browserArgs, 'eval', '--stdin'], { stdin: script });
-      value = JSON.parse(result.stdout);
-      if (fields) value = selectObservedResult(value, fields);
-    } catch (error) {
-      if (fields) throw new Error('observation unavailable');
-      if (result && error instanceof SyntaxError) {
-        process.stdout.write(result.stdout);
-        return;
-      }
-      throw error;
+      const result = await read();
+      value = selectObservedResult(JSON.parse(result.stdout), fields);
+    } catch {
+      throw new Error('observation unavailable');
     }
-    writeOutput(policy, flags, redact(value, policy), fields ? { command, profile: profileName, engine, fields } : { ...outputMetadata, url });
+    writeOutput(policy, flags, redact(value, policy), { command, profile: profileName, engine, fields });
     return;
   }
 

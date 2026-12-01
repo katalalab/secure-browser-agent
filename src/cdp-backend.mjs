@@ -1559,7 +1559,9 @@ function searchStatusFromOutline({ provider = 'duckduckgo', query = '', outline 
 export async function runRecipeWithCdp(recipe, profileDir, options = {}) {
   if (!recipe || typeof recipe !== 'object') throw new Error('recipe must be a JSON object');
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
-  for (const step of steps) {
+  for (let index = 0; index < steps.length; index += 1) {
+    if (!Object.hasOwn(steps, index)) throw new Error('recipe steps must not contain holes');
+    const step = steps[index];
     if ((step.type || step.action) === 'observe') resolveObserveFields(step.fields, options.observeFields);
   }
   const urls = Array.isArray(recipe.urls) ? recipe.urls : [];
