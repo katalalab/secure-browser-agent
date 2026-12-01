@@ -17,7 +17,8 @@ export async function callMcpTool(name, args = {}) {
   // Allow tests to override rootDir via env; production uses cwd to prevent test remnants polluting repo
   const rootDir = process.env.SBA_ROOT_DIR || process.cwd();
   const useCache = canUseReadOnlyMcpCache(args);
-  const context = { name, args, rootDir, useCache };
+  const providerFormat = name === 'sba_providers' ? args.format : undefined;
+  const context = { name, args, rootDir, useCache, providerFormat };
   for (const callPart of TOOL_CALL_PARTS) {
     const result = await callPart(context);
     if (result !== NOT_HANDLED) return result;

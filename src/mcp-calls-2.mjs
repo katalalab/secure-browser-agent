@@ -44,7 +44,7 @@ import { buildBackgroundProofCaptureStatus, formatBackgroundProofCaptureStatusCo
 import { buildBackgroundProofCaptureStart, formatBackgroundProofCaptureStartCompact } from './background-proof-capture-start.mjs';
 import { NOT_HANDLED, assertRecipeAllowed, cachedChromeControlPlan, cachedChromeExtensionStatus, cachedChromeMcpStatus, cachedLoginHandoffStatus, cachedObjectiveStatus, cachedProofGateStatus, cachedRuntimeAudit, cachedRuntimeCleanupPlan, csv, ensureDirs, expandRecipeSearchSteps, readJson, textResult } from './mcp-support.mjs';
 
-export async function callMcpToolPart2({ name, args, rootDir, useCache }) {
+export async function callMcpToolPart2({ name, args, rootDir, useCache, providerFormat }) {
 if (name === 'sba_completion_proof_bundle_status') {
     const status = buildCompletionProofBundleStatus({
       rootDir,
@@ -173,7 +173,7 @@ if (name === 'sba_completion_proof_bundle_status') {
 
   if (name === 'sba_providers') {
     const report = buildProviderReport({ rootDir });
-    return textResult(report, false, args.format === 'compact' ? formatProviderReportCompact(report) : '');
+    return textResult(report, false, providerFormat === 'compact' ? formatProviderReportCompact(report) : '');
   }
 
   if (name === 'sba_backend_matrix') {

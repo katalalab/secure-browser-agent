@@ -27,18 +27,11 @@ function readText(filePath) {
   }
 }
 
-// src/cli.mjs and src/mcp-server.mjs are thin entry files; their command and tool
-// definitions live in sibling parts (cli-*.mjs, mcp-*.mjs). Audit the entry plus its parts.
-function readSourceGroup(rootDir, entryFile, partPrefix) {
-  const entryText = readText(path.join(rootDir, 'src', entryFile));
+function readSourceGroup(rootDir, entryFile, partFiles) {
+  const srcDir = path.join(rootDir, 'src');
+  const entryText = readText(path.join(srcDir, entryFile));
   if (!entryText) return '';
-  let partFiles = [];
-  try {
-    partFiles = fs.readdirSync(path.join(rootDir, 'src')).filter((name) => name.startsWith(`${partPrefix}-`) && name.endsWith('.mjs')).sort();
-  } catch {
-    partFiles = [];
-  }
-  return [entryText, ...partFiles.map((name) => readText(path.join(rootDir, 'src', name)))].join('\n');
+  return [entryText, ...partFiles.map((name) => readText(path.join(srcDir, name)))].join('\n');
 }
 
 function readJson(filePath) {
@@ -86,8 +79,12 @@ export function buildReadinessAudit(options = {}) {
   const generatedAt = options.generatedAt || new Date().toISOString();
   const packageJson = readJson(path.join(rootDir, 'package.json')) || {};
   const scripts = packageJson.scripts || {};
-  const cliText = readSourceGroup(rootDir, 'cli.mjs', 'cli');
-  const mcpText = readSourceGroup(rootDir, 'mcp-server.mjs', 'mcp');
+  const cliText = readSourceGroup(rootDir, 'cli.mjs', [
+    'cli-commands-1.mjs', 'cli-commands-2.mjs', 'cli-commands-3.mjs', 'cli-help.mjs', 'cli-support.mjs'
+  ]);
+  const mcpText = readSourceGroup(rootDir, 'mcp-server.mjs', [
+    'mcp-calls-1.mjs', 'mcp-calls-2.mjs', 'mcp-support.mjs', 'mcp-tools-1.mjs', 'mcp-tools-2.mjs'
+  ]);
   const controlStatusText = readText(path.join(rootDir, 'src/control-status.mjs'));
   const policy = readJson(path.join(rootDir, 'config/example-policy.json')) || {};
   const gitignore = readText(path.join(rootDir, '.gitignore'));

@@ -4369,6 +4369,24 @@
     "stderrSha256": "1a0775e147e471db39f52c6826011492d50454255dcfa7c251035bb924f3b52e"
    }
   ],
+  "probe:target-autostart-write": [
+   {
+    "argv": "scaffold-target synthetic-autostart --origin https://example.invalid --page-url ",
+    "exit": 0,
+    "stdoutBytes": 1202,
+    "stdoutSha256": "2ff93678b32d1634f747458f660280fa90ed64d31515c76cb77010c9c17c69ae",
+    "stderrBytes": 0,
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   {
+    "argv": "target-autostart runs/target-packs/synthetic-autostart write --plist synthetic-a",
+    "exit": 0,
+    "stdoutBytes": 192,
+    "stdoutSha256": "178c3f7622acb93411c79b8c33aa397231dd310017187801aba96599bdb991cd",
+    "stderrBytes": 0,
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  ],
   "probe:target-batch": [
    {
     "argv": "scaffold-target example-public --origin https://example.com --page-url https://e",

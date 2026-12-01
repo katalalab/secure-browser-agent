@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -151,7 +151,16 @@ export async function runCase(scratch, testCase, { sandbox = false } = {}) {
   const steps = [];
   for (const step of caseSteps(testCase)) {
     const result = await spawnStep(scratch, workDir, step, sandbox);
-    const stdout = normalizeCaseStdout(normalize(result.stdout, replacements), testCase.id, step.argv);
+    let observed = result.stdout;
+    if (step.plistProgramArguments && result.code === 0) {
+      const plistPath = path.join(workDir, step.plistProgramArguments);
+      const programArguments = JSON.parse(execFileSync('/usr/bin/plutil', [
+        '-extract', 'ProgramArguments', 'json', '-o', '-', plistPath
+      ], { encoding: 'utf8' }));
+      if (programArguments[0] === process.execPath) programArguments[0] = '<NODE>';
+      observed = `${JSON.stringify(programArguments)}\n`;
+    }
+    const stdout = normalizeCaseStdout(normalize(observed, replacements), testCase.id, step.argv);
     const stderr = normalize(result.stderr, replacements);
     steps.push({
       argv: [step.script, ...step.argv].filter(Boolean).join(' ').slice(0, 80),

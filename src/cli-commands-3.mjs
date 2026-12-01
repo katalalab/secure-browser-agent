@@ -522,7 +522,7 @@ if (command === 'target-candidate-plan') {
       ...flags,
       installPath: flags['install-path'],
       nodePath: process.execPath,
-      cliPath: fileURLToPath(import.meta.url)
+      cliPath: fileURLToPath(new URL('./cli.mjs', import.meta.url))
     });
     const targetPolicy = loadPolicy(target.policy);
     assertEngineAllowed('chrome', target.profile, targetPolicy);

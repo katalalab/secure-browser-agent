@@ -4556,6 +4556,33 @@
   "tier": "sandbox"
  },
  {
+  "id": "probe:target-autostart-write",
+  "steps": [
+   {
+    "argv": [
+     "scaffold-target",
+     "synthetic-autostart",
+     "--origin",
+     "https://example.invalid",
+     "--page-url",
+     "https://example.invalid/dashboard"
+    ]
+   },
+   {
+    "argv": [
+     "target-autostart",
+     "runs/target-packs/synthetic-autostart",
+     "write",
+     "--plist",
+     "synthetic-autostart.plist",
+     "--headed"
+    ],
+    "plistProgramArguments": "synthetic-autostart.plist"
+   }
+  ],
+  "tier": "safe"
+ },
+ {
   "id": "probe:target-batch",
   "steps": [
    {
