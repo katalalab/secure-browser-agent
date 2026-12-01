@@ -10,8 +10,8 @@ const pick = (element, field) => {
   if (field === 'html') return element.innerHTML || '';
   if (field === 'tag') return element.tagName.toLowerCase();
   if (field === 'role') return element.getAttribute('role') || '';
-  if (field === 'href') return element.href || element.getAttribute('href') || '';
-  if (field === 'src') return element.src || element.getAttribute('src') || '';
+  if (field === 'href') return typeof element.href === 'string' ? element.href : element.getAttribute('href') || '';
+  if (field === 'src') return typeof element.src === 'string' ? element.src : element.getAttribute('src') || '';
   if (field.startsWith('attr:')) return element.getAttribute(field.slice(5)) || '';
   return '';
 };
@@ -29,6 +29,10 @@ export function buildOutlineScript({ linkLimit = 100 } = {}) {
 (() => {
 const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
 const attr = (node, name) => node?.getAttribute(name) || '';
+const prop = (node, name) => {
+  const value = node?.[name];
+  return typeof value === 'string' ? value : attr(node, name);
+};
 return ({
   title: document.title,
   url: location.href,
@@ -38,14 +42,14 @@ return ({
   })).filter((row) => row.text),
   links: Array.from(document.querySelectorAll('a[href]')).slice(0, ${Number(linkLimit) || 100}).map((node) => ({
     text: text(node),
-    href: node.href || attr(node, 'href')
+    href: prop(node, 'href')
   })),
   forms: Array.from(document.forms).map((form, index) => ({
     index,
-    id: form.id || '',
-    name: form.name || '',
-    method: (form.method || 'get').toLowerCase(),
-    action: form.action || attr(form, 'action'),
+    id: prop(form, 'id'),
+    name: prop(form, 'name'),
+    method: (prop(form, 'method') || 'get').toLowerCase(),
+    action: prop(form, 'action'),
     controls: Array.from(form.elements).map((control) => ({
       tag: control.tagName.toLowerCase(),
       type: control.type || '',
@@ -146,6 +150,10 @@ export function buildObserveScript({ fields, linkLimit = 25, controlLimit = 40, 
 (() => {
 const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
 const attr = (node, name) => node?.getAttribute(name) || '';
+const prop = (node, name) => {
+  const value = node?.[name];
+  return typeof value === 'string' ? value : attr(node, name);
+};
 const esc = (value) => globalThis.CSS?.escape ? CSS.escape(value) : String(value).replace(/"/g, '\\\\"');
 const selectorFor = (node) => {
   if (!node?.tagName) return '';
@@ -162,7 +170,7 @@ const controls = () => Array.from(document.querySelectorAll('input,textarea,sele
   name: node.name || '',
   id: node.id || '',
   label: text(node.labels?.[0]) || attr(node, 'aria-label') || text(node),
-  href: node.href || attr(node, 'href'),
+  href: prop(node, 'href'),
   selector: selectorFor(node)
 }));
 const read = {
@@ -181,14 +189,14 @@ const read = {
   })).filter((row) => row.text),
   links: () => Array.from(document.querySelectorAll('a[href]')).slice(0, ${Number(linkLimit) || 25}).map((node) => ({
     text: text(node),
-    href: node.href || attr(node, 'href')
+    href: prop(node, 'href')
   })).filter((row) => row.text || row.href),
   forms: () => Array.from(document.forms).slice(0, 8).map((form, index) => ({
     index,
-    id: form.id || '',
-    name: form.name || '',
-    method: (form.method || 'get').toLowerCase(),
-    action: form.action || attr(form, 'action'),
+    id: prop(form, 'id'),
+    name: prop(form, 'name'),
+    method: (prop(form, 'method') || 'get').toLowerCase(),
+    action: prop(form, 'action'),
     controls: Array.from(form.elements).slice(0, 20).map((control) => ({
       tag: control.tagName.toLowerCase(),
       type: control.type || '',
@@ -211,6 +219,10 @@ export function buildInspectScript({ candidateLimit = 20, sampleLimit = 3 } = {}
 (() => {
 const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
 const attr = (node, name) => node?.getAttribute(name) || '';
+const prop = (node, name) => {
+  const value = node?.[name];
+  return typeof value === 'string' ? value : attr(node, name);
+};
 const esc = (value) => globalThis.CSS?.escape ? CSS.escape(value) : String(value).replace(/"/g, '\\\\"');
 const selectorFor = (node) => {
   if (!node?.tagName) return '';
@@ -234,8 +246,8 @@ const fieldHints = (node) => {
 const sampleRows = (selector) => Array.from(document.querySelectorAll(selector)).slice(0, ${Number(sampleLimit) || 3}).map((node, index) => ({
   index,
   text: text(node).slice(0, 180),
-  href: node.href || attr(node, 'href'),
-  src: node.src || attr(node, 'src')
+  href: prop(node, 'href'),
+  src: prop(node, 'src')
 }));
 const candidateMap = new Map();
 for (const row of Array.from(document.querySelectorAll('main li, main article, main [role="listitem"], main tr, li, article, [role="listitem"], tr'))

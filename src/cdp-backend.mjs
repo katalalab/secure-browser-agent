@@ -1187,6 +1187,7 @@ async function observeDocument(client, options) {
 }
 
 export async function observeWithCdp(url, profileDir, options = {}) {
+  resolveObserveFields(options.fields);
   return withCdpPage(profileDir, async (client) => {
     await navigateOrSetContent(client, url);
     return observeDocument(client, options);
@@ -1194,6 +1195,7 @@ export async function observeWithCdp(url, profileDir, options = {}) {
 }
 
 export async function observeWithCdpPort(url, port, options = {}) {
+  resolveObserveFields(options.fields);
   let client;
   try {
     ({ client } = await openCdpPage(port));

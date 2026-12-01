@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { buildObserveScript, resolveObserveFields, selectObservedResult } from '../src/extract-script.mjs';
-import { runRecipeWithCdp } from '../src/cdp-backend.mjs';
+import { observeWithCdp, observeWithCdpPort, runRecipeWithCdp } from '../src/cdp-backend.mjs';
 
 test('title-only observation reads only the document title', () => {
   const scope = { document: { title: 'Fixture', readyState: 'complete' } };
@@ -14,6 +14,50 @@ test('title-only observation reads only the document title', () => {
   assert.deepEqual({ ...result }, { title: 'Fixture' });
   scope.document.readyState = 'loading';
   assert.throws(() => vm.runInNewContext(buildObserveScript({ fields: ['title'] }), scope), /observation unavailable/);
+});
+
+for (const field of ['links', 'controls']) {
+  test(`observation emits string hrefs for HTML and SVG anchors in ${field}`, () => {
+    const anchors = [
+      {
+        tagName: 'A',
+        href: 'https://example.test/html',
+        getAttribute: name => name === 'href' ? '/html' : null
+      },
+      {
+        tagName: 'a',
+        href: { baseVal: '/svg' },
+        getAttribute: name => name === 'href' ? '/svg' : null
+      }
+    ];
+    const scope = { document: { readyState: 'complete', querySelectorAll: () => anchors } };
+    const fields = [field];
+    const result = vm.runInNewContext(buildObserveScript({ fields }), scope);
+    const selected = selectObservedResult(result, fields);
+    assert.deepEqual(Array.from(selected[field], row => row.href), ['https://example.test/html', '/svg']);
+  });
+}
+
+test('observation uses form attributes when controls shadow form properties', () => {
+  const attributes = { id: 'f1', name: 'search-form', method: 'get', action: '/search' };
+  const fakeForm = {
+    id: 'f1',
+    method: 'get',
+    elements: [],
+    getAttribute: name => attributes[name] ?? null
+  };
+  const scope = { document: { readyState: 'complete', forms: [fakeForm] } };
+  const fields = ['forms'];
+  for (const names of [['name', 'action'], ['id', 'method']]) {
+    for (const name of names) {
+      const input = { tagName: 'INPUT', type: 'text', name, getAttribute: () => null };
+      fakeForm[name] = input;
+      fakeForm.elements.push(input);
+    }
+    const result = vm.runInNewContext(buildObserveScript({ fields }), scope);
+    const { id, name, method, action } = selectObservedResult(result, fields).forms[0];
+    assert.deepEqual({ id, name, method, action }, attributes);
+  }
 });
 
 test('observation fields narrow policy and missing results stop the read', () => {
@@ -71,6 +115,22 @@ test('observation rejects sparse requested and allowed field lists', () => {
   fields.length = 2;
   assert.throws(() => resolveObserveFields(fields, ['title']), /nonempty list/);
   assert.throws(() => resolveObserveFields(undefined, fields), /nonempty list/);
+});
+
+test('CDP port observation rejects sparse fields before connecting', async () => {
+  const sparse = ['title'];
+  sparse.length = 2;
+  await assert.rejects(() => observeWithCdpPort('about:blank', 1, { fields: sparse }), /nonempty list of known names/);
+});
+
+test('CDP profile observation rejects sparse fields before preparing the profile', async (t) => {
+  const sparse = ['title'];
+  sparse.length = 2;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sba-observe-profile-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const profile = path.join(root, 'profile');
+  fs.writeFileSync(profile, '');
+  await assert.rejects(() => observeWithCdp('about:blank', profile, { fields: sparse }), /nonempty list of known names/);
 });
 
 test('recipe validates later observation fields before opening a browser or running prior steps', async () => {
