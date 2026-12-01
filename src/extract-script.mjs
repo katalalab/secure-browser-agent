@@ -5,14 +5,26 @@ export function buildExtractScript({ selector = 'body', limit = 50, fields = ['t
 const selector = ${JSON.stringify(selector)};
 const limit = ${Number(limit) || 50};
 const fields = ${JSON.stringify(normalizedFields)};
+const attrOf = (el, name) => {
+  try {
+    const v = Element.prototype.getAttribute.call(el, name);
+    return typeof v === 'string' ? v : '';
+  } catch { return ''; }
+};
+const strProp = (el, name) => {
+  let v;
+  try { v = el[name]; } catch { v = undefined; }
+  if (typeof v === 'string' && v !== '') return v;
+  return attrOf(el, name);
+};
 const pick = (element, field) => {
   if (field === 'text') return element.innerText || element.textContent || '';
   if (field === 'html') return element.innerHTML || '';
   if (field === 'tag') return element.tagName.toLowerCase();
-  if (field === 'role') return element.getAttribute('role') || '';
-  if (field === 'href') return typeof element.href === 'string' ? element.href : element.getAttribute('href') || '';
-  if (field === 'src') return typeof element.src === 'string' ? element.src : element.getAttribute('src') || '';
-  if (field.startsWith('attr:')) return element.getAttribute(field.slice(5)) || '';
+  if (field === 'role') return attrOf(element, 'role');
+  if (field === 'href') return strProp(element, 'href');
+  if (field === 'src') return strProp(element, 'src');
+  if (field.startsWith('attr:')) return attrOf(element, field.slice(5));
   return '';
 };
 return Array.from(document.querySelectorAll(selector)).slice(0, limit).map((element, index) => {
@@ -28,10 +40,17 @@ export function buildOutlineScript({ linkLimit = 100 } = {}) {
   return `
 (() => {
 const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
-const attr = (node, name) => node?.getAttribute(name) || '';
-const prop = (node, name) => {
-  const value = node?.[name];
-  return typeof value === 'string' ? value : attr(node, name);
+const attrOf = (el, name) => {
+  try {
+    const v = Element.prototype.getAttribute.call(el, name);
+    return typeof v === 'string' ? v : '';
+  } catch { return ''; }
+};
+const strProp = (el, name) => {
+  let v;
+  try { v = el[name]; } catch { v = undefined; }
+  if (typeof v === 'string' && v !== '') return v;
+  return attrOf(el, name);
 };
 return ({
   title: document.title,
@@ -42,19 +61,19 @@ return ({
   })).filter((row) => row.text),
   links: Array.from(document.querySelectorAll('a[href]')).slice(0, ${Number(linkLimit) || 100}).map((node) => ({
     text: text(node),
-    href: prop(node, 'href')
+    href: strProp(node, 'href')
   })),
   forms: Array.from(document.forms).map((form, index) => ({
     index,
-    id: prop(form, 'id'),
-    name: prop(form, 'name'),
-    method: (prop(form, 'method') || 'get').toLowerCase(),
-    action: prop(form, 'action'),
+    id: strProp(form, 'id'),
+    name: strProp(form, 'name'),
+    method: (strProp(form, 'method') || 'get').toLowerCase(),
+    action: strProp(form, 'action'),
     controls: Array.from(form.elements).map((control) => ({
       tag: control.tagName.toLowerCase(),
-      type: control.type || '',
-      name: control.name || '',
-      id: control.id || '',
+      type: strProp(control, 'type'),
+      name: strProp(control, 'name'),
+      id: strProp(control, 'id'),
       label: text(control.labels?.[0])
     }))
   })),
@@ -149,28 +168,37 @@ export function buildObserveScript({ fields, linkLimit = 25, controlLimit = 40, 
   return `
 (() => {
 const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
-const attr = (node, name) => node?.getAttribute(name) || '';
-const prop = (node, name) => {
-  const value = node?.[name];
-  return typeof value === 'string' ? value : attr(node, name);
+const attrOf = (el, name) => {
+  try {
+    const v = Element.prototype.getAttribute.call(el, name);
+    return typeof v === 'string' ? v : '';
+  } catch { return ''; }
+};
+const strProp = (el, name) => {
+  let v;
+  try { v = el[name]; } catch { v = undefined; }
+  if (typeof v === 'string' && v !== '') return v;
+  return attrOf(el, name);
 };
 const esc = (value) => globalThis.CSS?.escape ? CSS.escape(value) : String(value).replace(/"/g, '\\\\"');
 const selectorFor = (node) => {
   if (!node?.tagName) return '';
   const tag = node.tagName.toLowerCase();
-  if (node.id) return \`#\${esc(node.id)}\`;
-  if (node.name) return \`\${tag}[name="\${esc(node.name)}"]\`;
-  const label = attr(node, 'aria-label');
+  const id = strProp(node, 'id');
+  if (id) return \`#\${esc(id)}\`;
+  const name = strProp(node, 'name');
+  if (name) return \`\${tag}[name="\${esc(name)}"]\`;
+  const label = attrOf(node, 'aria-label');
   if (label) return \`\${tag}[aria-label="\${esc(label)}"]\`;
   return tag;
 };
 const controls = () => Array.from(document.querySelectorAll('input,textarea,select,button,[role="button"],a[href]')).slice(0, ${Number(controlLimit) || 40}).map((node) => ({
   tag: node.tagName.toLowerCase(),
-  type: node.type || attr(node, 'role') || '',
-  name: node.name || '',
-  id: node.id || '',
-  label: text(node.labels?.[0]) || attr(node, 'aria-label') || text(node),
-  href: prop(node, 'href'),
+  type: strProp(node, 'type') || attrOf(node, 'role') || '',
+  name: strProp(node, 'name'),
+  id: strProp(node, 'id'),
+  label: text(node.labels?.[0]) || attrOf(node, 'aria-label') || text(node),
+  href: strProp(node, 'href'),
   selector: selectorFor(node)
 }));
 const read = {
@@ -189,20 +217,20 @@ const read = {
   })).filter((row) => row.text),
   links: () => Array.from(document.querySelectorAll('a[href]')).slice(0, ${Number(linkLimit) || 25}).map((node) => ({
     text: text(node),
-    href: prop(node, 'href')
+    href: strProp(node, 'href')
   })).filter((row) => row.text || row.href),
   forms: () => Array.from(document.forms).slice(0, 8).map((form, index) => ({
     index,
-    id: prop(form, 'id'),
-    name: prop(form, 'name'),
-    method: (prop(form, 'method') || 'get').toLowerCase(),
-    action: prop(form, 'action'),
+    id: strProp(form, 'id'),
+    name: strProp(form, 'name'),
+    method: (strProp(form, 'method') || 'get').toLowerCase(),
+    action: strProp(form, 'action'),
     controls: Array.from(form.elements).slice(0, 20).map((control) => ({
       tag: control.tagName.toLowerCase(),
-      type: control.type || '',
-      name: control.name || '',
-      id: control.id || '',
-      label: text(control.labels?.[0]) || attr(control, 'aria-label')
+      type: strProp(control, 'type'),
+      name: strProp(control, 'name'),
+      id: strProp(control, 'id'),
+      label: text(control.labels?.[0]) || attrOf(control, 'aria-label')
     }))
   })),
   controls,
@@ -218,17 +246,25 @@ export function buildInspectScript({ candidateLimit = 20, sampleLimit = 3 } = {}
   return `
 (() => {
 const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
-const attr = (node, name) => node?.getAttribute(name) || '';
-const prop = (node, name) => {
-  const value = node?.[name];
-  return typeof value === 'string' ? value : attr(node, name);
+const attrOf = (el, name) => {
+  try {
+    const v = Element.prototype.getAttribute.call(el, name);
+    return typeof v === 'string' ? v : '';
+  } catch { return ''; }
+};
+const strProp = (el, name) => {
+  let v;
+  try { v = el[name]; } catch { v = undefined; }
+  if (typeof v === 'string' && v !== '') return v;
+  return attrOf(el, name);
 };
 const esc = (value) => globalThis.CSS?.escape ? CSS.escape(value) : String(value).replace(/"/g, '\\\\"');
 const selectorFor = (node) => {
   if (!node?.tagName) return '';
   const tag = node.tagName.toLowerCase();
-  if (node.id) return \`#\${esc(node.id)}\`;
-  const testId = attr(node, 'data-testid') || attr(node, 'data-test') || attr(node, 'data-qa');
+  const id = strProp(node, 'id');
+  if (id) return \`#\${esc(id)}\`;
+  const testId = attrOf(node, 'data-testid') || attrOf(node, 'data-test') || attrOf(node, 'data-qa');
   if (testId) return \`\${tag}[data-testid="\${esc(testId)}"],\${tag}[data-test="\${esc(testId)}"],\${tag}[data-qa="\${esc(testId)}"]\`;
   const cls = Array.from(node.classList || []).filter((item) => item && !/^css-/.test(item)).slice(0, 2);
   if (cls.length) return \`\${tag}.\${cls.map(esc).join('.')}\`;
@@ -239,15 +275,15 @@ const fieldHints = (node) => {
   if (node.matches?.('a[href]')) hints.push('href');
   if (node.matches?.('img[src],source[src]')) hints.push('src', 'attr:alt');
   for (const name of ['title', 'aria-label', 'datetime', 'data-testid']) {
-    if (attr(node, name)) hints.push(\`attr:\${name}\`);
+    if (attrOf(node, name)) hints.push(\`attr:\${name}\`);
   }
   return Array.from(new Set(hints));
 };
 const sampleRows = (selector) => Array.from(document.querySelectorAll(selector)).slice(0, ${Number(sampleLimit) || 3}).map((node, index) => ({
   index,
   text: text(node).slice(0, 180),
-  href: prop(node, 'href'),
-  src: prop(node, 'src')
+  href: strProp(node, 'href'),
+  src: strProp(node, 'src')
 }));
 const candidateMap = new Map();
 for (const row of Array.from(document.querySelectorAll('main li, main article, main [role="listitem"], main tr, li, article, [role="listitem"], tr'))

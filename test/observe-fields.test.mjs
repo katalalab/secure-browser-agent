@@ -5,8 +5,21 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
-import { buildObserveScript, resolveObserveFields, selectObservedResult } from '../src/extract-script.mjs';
+import { buildExtractScript, buildObserveScript, buildOutlineScript, resolveObserveFields, selectObservedResult } from '../src/extract-script.mjs';
 import { observeWithCdp, observeWithCdpPort, runRecipeWithCdp } from '../src/cdp-backend.mjs';
+
+class FakeElement {
+  constructor(attrs, properties) {
+    this.attrs = attrs;
+    Object.assign(this, properties);
+  }
+
+  getAttribute(name) {
+    return this.attrs[name] ?? null;
+  }
+}
+
+const fakeInput = name => new FakeElement({ name }, { tagName: 'INPUT', type: 'text', name });
 
 test('title-only observation reads only the document title', () => {
   const scope = { document: { title: 'Fixture', readyState: 'complete' } };
@@ -19,18 +32,10 @@ test('title-only observation reads only the document title', () => {
 for (const field of ['links', 'controls']) {
   test(`observation emits string hrefs for HTML and SVG anchors in ${field}`, () => {
     const anchors = [
-      {
-        tagName: 'A',
-        href: 'https://example.test/html',
-        getAttribute: name => name === 'href' ? '/html' : null
-      },
-      {
-        tagName: 'a',
-        href: { baseVal: '/svg' },
-        getAttribute: name => name === 'href' ? '/svg' : null
-      }
+      new FakeElement({ href: '/html' }, { tagName: 'A', href: 'https://example.test/html' }),
+      new FakeElement({ href: '/svg' }, { tagName: 'a', href: { baseVal: '/svg' } })
     ];
-    const scope = { document: { readyState: 'complete', querySelectorAll: () => anchors } };
+    const scope = { Element: FakeElement, document: { readyState: 'complete', querySelectorAll: () => anchors } };
     const fields = [field];
     const result = vm.runInNewContext(buildObserveScript({ fields }), scope);
     const selected = selectObservedResult(result, fields);
@@ -40,17 +45,12 @@ for (const field of ['links', 'controls']) {
 
 test('observation uses form attributes when controls shadow form properties', () => {
   const attributes = { id: 'f1', name: 'search-form', method: 'get', action: '/search' };
-  const fakeForm = {
-    id: 'f1',
-    method: 'get',
-    elements: [],
-    getAttribute: name => attributes[name] ?? null
-  };
-  const scope = { document: { readyState: 'complete', forms: [fakeForm] } };
+  const fakeForm = new FakeElement(attributes, { id: 'f1', method: 'get', elements: [] });
+  const scope = { Element: FakeElement, document: { readyState: 'complete', forms: [fakeForm] } };
   const fields = ['forms'];
   for (const names of [['name', 'action'], ['id', 'method']]) {
     for (const name of names) {
-      const input = { tagName: 'INPUT', type: 'text', name, getAttribute: () => null };
+      const input = fakeInput(name);
       fakeForm[name] = input;
       fakeForm.elements.push(input);
     }
@@ -202,3 +202,63 @@ for (const [description, stdout, options, scopedError] of [
     assert.equal(result.stdout, '');
   });
 }
+
+for (const builder of [buildObserveScript, buildOutlineScript]) {
+  test(`${builder.name} reads form attributes when controls shadow action and getAttribute`, () => {
+    const attributes = { id: 'checkout', name: 'checkout-form', method: 'post', action: '/checkout' };
+    const action = fakeInput('action');
+    const getAttribute = fakeInput('getAttribute');
+    const fakeForm = new FakeElement(attributes, { ...attributes, action, getAttribute, elements: [action, getAttribute] });
+    const scope = {
+      Element: FakeElement,
+      document: { readyState: 'complete', forms: [fakeForm], querySelectorAll: () => [] },
+      location: { href: 'https://example.test/' }
+    };
+    const fields = ['forms'];
+    const result = vm.runInNewContext(builder({ fields }), scope);
+    const { forms } = builder === buildObserveScript ? selectObservedResult(result, fields) : result;
+    const { id, name, method, action: formAction } = forms[0];
+    assert.deepEqual({ id, name, method, action: formAction }, attributes);
+  });
+}
+
+test('observation emits string controls when a form shadows name, id, and type', () => {
+  const [name, id, type] = ['name', 'id', 'type'].map(fakeInput);
+  const fakeForm = new FakeElement({ role: 'button', name: 'search-form', id: 'search' }, {
+    tagName: 'FORM', name, id, type, elements: [name, id, type]
+  });
+  const scope = {
+    Element: FakeElement,
+    document: {
+      readyState: 'complete',
+      querySelectorAll: selector => selector === 'input,textarea,select,button,[role="button"],a[href]' ? [fakeForm] : []
+    }
+  };
+  const fields = ['controls'];
+  const result = vm.runInNewContext(buildObserveScript({ fields }), scope);
+  const [row] = selectObservedResult(result, fields).controls;
+  assert.deepEqual({ ...row }, {
+    tag: 'form', type: 'button', name: 'search-form', id: 'search', label: '', href: '', selector: '#search'
+  });
+});
+
+function emptyHrefScope() {
+  const anchor = new FakeElement({ href: '/path' }, { tagName: 'A', href: '' });
+  return {
+    Element: FakeElement,
+    document: { readyState: 'complete', querySelectorAll: selector => selector === 'a[href]' ? [anchor] : [] }
+  };
+}
+
+test('observation falls back to the href attribute when the anchor href property is empty', () => {
+  const fields = ['links'];
+  const result = vm.runInNewContext(buildObserveScript({ fields }), emptyHrefScope());
+  const [link] = selectObservedResult(result, fields).links;
+  assert.equal(link?.href, '/path');
+});
+
+test('extraction falls back to the href attribute when the anchor href property is empty', () => {
+  const script = buildExtractScript({ selector: 'a[href]', fields: ['href'] });
+  const [row] = vm.runInNewContext(script, emptyHrefScope());
+  assert.equal(row.href, '/path');
+});
