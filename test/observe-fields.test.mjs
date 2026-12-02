@@ -346,6 +346,38 @@ test('observation reads a form control row when an input shadows innerText', () 
   });
 });
 
+test('observation uses the form aria-label when multiple controls are named labels', () => {
+  const first = new FakeElement({ name: 'labels' }, { tagName: 'INPUT', type: 'text', innerText: 'First control text' });
+  const second = new FakeElement({ name: 'labels' }, { tagName: 'INPUT', type: 'text', innerText: 'Second control text' });
+  const form = new FakeFormElement({ role: 'button', 'aria-label': 'Form aria label' }, { elements: [first, second] });
+  Object.defineProperty(form, 'labels', { configurable: true, value: [first, second] });
+  const fields = ['controls'];
+  const result = vm.runInNewContext(buildObserveScript({ fields }), {
+    ...domGlobals,
+    document: {
+      readyState: 'complete',
+      querySelectorAll: selector => selector === 'input,textarea,select,button,[role="button"],a[href]' ? [form] : []
+    }
+  });
+  const [row] = selectObservedResult(result, fields).controls;
+  assert.deepEqual({ ...row }, {
+    tag: 'form', type: 'button', name: '', id: '', label: 'Form aria label', href: '',
+    selector: 'form[aria-label="Form aria label"]'
+  });
+});
+
+test('observation uses the associated label text for a listed input', () => {
+  const label = new FakeElement({}, { tagName: 'LABEL', innerText: 'Email address', textContent: 'Email address' });
+  const input = new FakeElement({ name: 'email' }, { tagName: 'INPUT', type: 'email', labels: [label] });
+  const form = new FakeFormElement({}, { elements: [input] });
+  const fields = ['forms'];
+  const result = vm.runInNewContext(buildObserveScript({ fields }), {
+    ...domGlobals,
+    document: { readyState: 'complete', forms: [form] }
+  });
+  assert.equal(selectObservedResult(result, fields).forms[0].controls[0].label, 'Email address');
+});
+
 for (const builder of [buildObserveScript, buildOutlineScript]) {
   test(`${builder.name} enumerates listed controls when an input shadows elements`, () => {
     const elements = fakeInput('elements');

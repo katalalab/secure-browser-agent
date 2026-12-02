@@ -36,6 +36,7 @@ const formControlsOf = (form) => {
 
 const labelTextHelper = `
 const labelTextOf = (el) => {
+  if (tagNameOf(el).toLowerCase() === 'form') return '';
   try {
     const labels = el?.labels;
     if (labels && typeof labels === 'object' && Number.isSafeInteger(labels.length) && labels.length > 0) {
