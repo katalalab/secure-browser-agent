@@ -54,6 +54,65 @@ test('every recorded case still exists in the case list', () => {
   assert.deepEqual(Object.keys(golden.cases).sort(), cases.map((testCase) => testCase.id).sort());
 });
 
+test('Darwin doctor fingerprints preserve architecture and binary selection contracts', () => {
+  for (const doctor of ['lightpanda', 'playwright', 'selenium']) {
+    for (const [id, encode] of [
+      [`bare:${doctor}-doctor`, (report) => report],
+      [`mcp:sba_${doctor}_doctor`, (report) => JSON.stringify({
+        content: [{ type: 'text', text: report }],
+        structuredContent: JSON.parse(report)
+      })]
+    ]) {
+      const report = (arch, binaryArch) => JSON.stringify({
+        platform: 'darwin',
+        arch,
+        ...(doctor === 'lightpanda' && {
+          nightlyUrl: `https://github.com/lightpanda-io/browser/releases/download/nightly/lightpanda-${binaryArch}-macos`
+        }),
+        nested: { arch: 'preserved' }
+      }, null, 2);
+      const normalize = (arch, output) => normalizeCaseStdout(encode(output), id, [], undefined, arch);
+      const arm = normalize('arm64', report('arm64', 'aarch64'));
+      assert.equal(arm, normalize('x64', report('x64', 'x86_64')));
+      assert.match(arm, /<ARCH>/);
+      assert.match(arm, /preserved/);
+      assert.notEqual(arm, normalize('x64', report('arm64', 'aarch64')));
+      if (id.startsWith('mcp:')) {
+        const mismatched = encode(report('x64', 'x86_64')).replace('"arch":"x64"', '"arch":"arm64"');
+        assert.equal(normalizeCaseStdout(mismatched, id, [], undefined, 'x64'), mismatched);
+      }
+      if (doctor === 'lightpanda') {
+        assert.match(arm, /<BINARY_ARCH>/);
+        assert.notEqual(arm, normalize('x64', report('x64', 'aarch64')));
+      }
+    }
+  }
+});
+
+test('case capture decodes multibyte fragments on stdout and stderr', async (t) => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sba-output-')));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const template = path.join(base, 'template');
+  fs.mkdirSync(template);
+  fs.mkdirSync(path.join(base, 'home'));
+  fs.writeFileSync(path.join(template, 'fixture.mjs'), `
+    import { writeSync } from 'node:fs';
+    import { setTimeout } from 'node:timers/promises';
+    const stdout = Buffer.from('あ\\n');
+    const stderr = Buffer.from('🙂\\n');
+    writeSync(1, stdout.subarray(0, 1));
+    writeSync(2, stderr.subarray(0, 2));
+    await setTimeout(100);
+    writeSync(1, stdout.subarray(1));
+    writeSync(2, stderr.subarray(2));
+  `);
+  const scratch = { base, bin: base, template, repoRoot: REPO_ROOT, counter: 0 };
+  const [result] = await runCase(scratch, { id: 'synthetic-output', steps: [{ script: 'fixture.mjs', argv: [] }] });
+  assert.equal(result.exit, 0);
+  assert.equal(result._stdout, 'あ\n');
+  assert.equal(result._stderr, '🙂\n');
+});
+
 test('Chrome plan fingerprints normalize only the execution user’s GUI domains', () => {
   for (const id of ['bare:chrome-mcp-autostart-plan', 'mcp:sba_chrome_mcp_autostart_plan']) {
     for (const uid of [31001, 42002]) {

@@ -709,8 +709,8 @@
    {
     "argv": "lightpanda-doctor",
     "exit": 0,
-    "stdoutBytes": 3165,
-    "stdoutSha256": "80963708a62b810c536e4fa6dac30565da5fbc8b91c87ef21006a8971b284956",
+    "stdoutBytes": 3178,
+    "stdoutSha256": "b9be18123407ac5a5bccc8bc49662c93ff6e74e107a9886d69ef84e0a97d1e25",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -979,8 +979,8 @@
    {
     "argv": "playwright-doctor",
     "exit": 0,
-    "stdoutBytes": 3111,
-    "stdoutSha256": "ec00301aed6be163e83c084282b87d8986d73fd28d875902ea098e606c8ba5d4",
+    "stdoutBytes": 3112,
+    "stdoutSha256": "c2994a21e8bc6459e66dc34f41469fc9f28ae67a995b797a25c97a8bab6a49ff",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -1289,8 +1289,8 @@
    {
     "argv": "selenium-doctor",
     "exit": 0,
-    "stdoutBytes": 2983,
-    "stdoutSha256": "0547ecfe4fa716dea030b40375d84ba7507e22080b23bef3f47c4a760537ca96",
+    "stdoutBytes": 2984,
+    "stdoutSha256": "405b36a22649355b6287af571cd8183612b1173cd44e238be19f090641b5944c",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -2289,8 +2289,8 @@
    {
     "argv": "mcp-stdio",
     "exit": 0,
-    "stdoutBytes": 6587,
-    "stdoutSha256": "4a468a54f121e01784e77b44cb4c16fd57c701e00fc2288225f8383d9638fc25",
+    "stdoutBytes": 6613,
+    "stdoutSha256": "d3bf64b61d1fb47f8783a9627748c592fef21a298e3aa59f66ead9e596cb6d91",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -2449,8 +2449,8 @@
    {
     "argv": "mcp-stdio",
     "exit": 0,
-    "stdoutBytes": 6476,
-    "stdoutSha256": "40d166c3bc6cd9a09ebc5289bd04ac227c598b0b9ed42bc74ee5b97ea5ae9344",
+    "stdoutBytes": 6478,
+    "stdoutSha256": "8dcf3e1f45c2122572be27d34009c9376ae4f00d44d31f0639b3377730d1796d",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -2669,8 +2669,8 @@
    {
     "argv": "mcp-stdio",
     "exit": 0,
-    "stdoutBytes": 6127,
-    "stdoutSha256": "37c736946ed5dcfb6287071d2c2a4ba49f69677387096d39ad712057847eec6c",
+    "stdoutBytes": 6129,
+    "stdoutSha256": "71a799c9e3c3bfba408dd63970d920fd6c8b54d2d0c36792536774ade2d2c2f2",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }

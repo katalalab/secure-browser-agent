@@ -16,6 +16,11 @@ export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 export const FIXTURE_DIR = path.join(REPO_ROOT, 'test', 'fixtures', 'characterization');
 const COPY_EXCLUDES = new Set(['.git', 'worktree', 'worktrees', 'node_modules', 'runs', 'profiles', 'test']);
 const CASE_TIMEOUT_MS = 60000;
+const DOCTOR_ARCH_CASES = new Set([
+  'bare:lightpanda-doctor', 'bare:playwright-doctor', 'bare:selenium-doctor',
+  'mcp:sba_lightpanda_doctor', 'mcp:sba_playwright_doctor', 'mcp:sba_selenium_doctor'
+]);
+const LIGHTPANDA_MAC_BINARY_ARCH = new Map([['arm64', 'aarch64'], ['x64', 'x86_64']]);
 
 const MCP_INITIALIZE = {
   jsonrpc: '2.0',
@@ -95,7 +100,25 @@ export function normalize(text, replacements) {
     .replace(/\b(pid|ppid|elapsed_ms|duration_ms)(=|: ?)\d+/g, '$1$2<N>');
 }
 
-export function normalizeCaseStdout(text, caseId, argv, uid = process.getuid?.()) {
+export function normalizeCaseStdout(text, caseId, argv, uid = process.getuid?.(), arch = process.arch) {
+  if (DOCTOR_ARCH_CASES.has(caseId) && LIGHTPANDA_MAC_BINARY_ARCH.has(arch)) {
+    // Keep a missing or incorrect architecture visible to the golden comparison.
+    // MCP returns both a pretty-printed JSON string and compact structured content.
+    const isMcp = caseId.startsWith('mcp:');
+    const encode = (value) => isMcp ? JSON.stringify(value).slice(1, -1) : value;
+    const reportHeader = '\n  "platform": "darwin",\n  "arch": ';
+    const field = encode(`${reportHeader}"${arch}",\n`);
+    const compactHeader = '"platform":"darwin","arch":';
+    const compactField = `${compactHeader}"${arch}",`;
+    if (!text.includes(field) || (isMcp && !text.includes(compactField))) return text;
+    let report = text.replace(field, encode(`${reportHeader}"<ARCH>",\n`));
+    if (isMcp) report = report.replace(compactField, `${compactHeader}"<ARCH>",`);
+    if (caseId !== 'bare:lightpanda-doctor' && caseId !== 'mcp:sba_lightpanda_doctor') return report;
+    const nightlyRelease = 'https://github.com/lightpanda-io/browser/releases/download/nightly/';
+    const binaryArch = LIGHTPANDA_MAC_BINARY_ARCH.get(arch);
+    return report.replaceAll(`${nightlyRelease}lightpanda-${binaryArch}-macos`,
+      `${nightlyRelease}lightpanda-<BINARY_ARCH>-macos`);
+  }
   if ((caseId === 'bare:chrome-mcp-autostart-plan' || caseId === 'mcp:sba_chrome_mcp_autostart_plan')
       && Number.isInteger(uid)) {
     return text.replace(/(^|[\s"'\\])gui\/([0-9]+)(?=$|[\s"'\\/])/g,
@@ -129,6 +152,8 @@ function spawnStep(scratch, workDir, step, useSandbox) {
       timedOut = true;
       child.kill('SIGKILL');
     }, step.timeoutMs || CASE_TIMEOUT_MS);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     child.stdin.on('error', () => {});
