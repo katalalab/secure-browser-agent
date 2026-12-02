@@ -5,21 +5,73 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
-import { buildExtractScript, buildObserveScript, buildOutlineScript, resolveObserveFields, selectObservedResult } from '../src/extract-script.mjs';
+import { buildExtractScript, buildInspectScript, buildObserveScript, buildOutlineScript, resolveObserveFields, selectObservedResult } from '../src/extract-script.mjs';
 import { observeWithCdp, observeWithCdpPort, runRecipeWithCdp } from '../src/cdp-backend.mjs';
 
-class FakeElement {
-  constructor(attrs, properties) {
+class FakeNode {
+  constructor(attrs, { textContent = '' } = {}) {
     this.attrs = attrs;
+    this.__slots = { textContent };
+  }
+
+  get textContent() { return this.__slots.textContent; }
+}
+
+class FakeHTMLElement extends FakeNode {
+  constructor(attrs, { innerText = '', ...properties } = {}) {
+    super(attrs, properties);
+    this.__slots.innerText = innerText;
+  }
+
+  get innerText() { return this.__slots.innerText; }
+}
+
+class FakeElement extends FakeHTMLElement {
+  constructor(attrs, {
+    tagName = '', innerHTML = '', classList = [], queries = {}, innerText, textContent, ...properties
+  } = {}) {
+    super(attrs, { innerText, textContent });
+    Object.assign(this.__slots, { tagName, innerHTML, classList, queries });
     Object.assign(this, properties);
   }
+
+  get tagName() { return this.__slots.tagName; }
+  get innerHTML() { return this.__slots.innerHTML; }
+  get classList() { return this.__slots.classList; }
 
   getAttribute(name) {
     return this.attrs[name] ?? null;
   }
+
+  matches(selector) {
+    return selector.split(',').some(part => {
+      const match = /^([a-z]+)\[([a-z]+)\]$/.exec(part);
+      return match !== null && this.__slots.tagName.toLowerCase() === match[1] && Object.hasOwn(this.attrs, match[2]);
+    });
+  }
+
+  querySelectorAll(selector) {
+    return this.__slots.queries[selector] ?? [];
+  }
 }
 
+class FakeFormElement extends FakeElement {
+  constructor(attrs, { elements, tagName = 'FORM', ...properties } = {}) {
+    super(attrs, { ...properties, tagName });
+    this.__slots.elements = elements;
+  }
+
+  get elements() { return this.__slots.elements; }
+}
+
+const domGlobals = { Element: FakeElement, Node: FakeNode, HTMLElement: FakeHTMLElement, HTMLFormElement: FakeFormElement };
 const fakeInput = name => new FakeElement({ name }, { tagName: 'INPUT', type: 'text', name });
+
+function shadowFormMembers(form, ...controls) {
+  for (const control of controls) {
+    Object.defineProperty(form, control.name, { configurable: true, value: control, writable: true });
+  }
+}
 
 test('title-only observation reads only the document title', () => {
   const scope = { document: { title: 'Fixture', readyState: 'complete' } };
@@ -35,7 +87,7 @@ for (const field of ['links', 'controls']) {
       new FakeElement({ href: '/html' }, { tagName: 'A', href: 'https://example.test/html' }),
       new FakeElement({ href: '/svg' }, { tagName: 'a', href: { baseVal: '/svg' } })
     ];
-    const scope = { Element: FakeElement, document: { readyState: 'complete', querySelectorAll: () => anchors } };
+    const scope = { ...domGlobals, document: { readyState: 'complete', querySelectorAll: () => anchors } };
     const fields = [field];
     const result = vm.runInNewContext(buildObserveScript({ fields }), scope);
     const selected = selectObservedResult(result, fields);
@@ -45,8 +97,8 @@ for (const field of ['links', 'controls']) {
 
 test('observation uses form attributes when controls shadow form properties', () => {
   const attributes = { id: 'f1', name: 'search-form', method: 'get', action: '/search' };
-  const fakeForm = new FakeElement(attributes, { id: 'f1', method: 'get', elements: [] });
-  const scope = { Element: FakeElement, document: { readyState: 'complete', forms: [fakeForm] } };
+  const fakeForm = new FakeFormElement(attributes, { id: 'f1', method: 'get', elements: [] });
+  const scope = { ...domGlobals, document: { readyState: 'complete', forms: [fakeForm] } };
   const fields = ['forms'];
   for (const names of [['name', 'action'], ['id', 'method']]) {
     for (const name of names) {
@@ -208,9 +260,9 @@ for (const builder of [buildObserveScript, buildOutlineScript]) {
     const attributes = { id: 'checkout', name: 'checkout-form', method: 'post', action: '/checkout' };
     const action = fakeInput('action');
     const getAttribute = fakeInput('getAttribute');
-    const fakeForm = new FakeElement(attributes, { ...attributes, action, getAttribute, elements: [action, getAttribute] });
+    const fakeForm = new FakeFormElement(attributes, { ...attributes, action, getAttribute, elements: [action, getAttribute] });
     const scope = {
-      Element: FakeElement,
+      ...domGlobals,
       document: { readyState: 'complete', forms: [fakeForm], querySelectorAll: () => [] },
       location: { href: 'https://example.test/' }
     };
@@ -224,11 +276,11 @@ for (const builder of [buildObserveScript, buildOutlineScript]) {
 
 test('observation emits string controls when a form shadows name, id, and type', () => {
   const [name, id, type] = ['name', 'id', 'type'].map(fakeInput);
-  const fakeForm = new FakeElement({ role: 'button', name: 'search-form', id: 'search' }, {
+  const fakeForm = new FakeFormElement({ role: 'button', name: 'search-form', id: 'search' }, {
     tagName: 'FORM', name, id, type, elements: [name, id, type]
   });
   const scope = {
-    Element: FakeElement,
+    ...domGlobals,
     document: {
       readyState: 'complete',
       querySelectorAll: selector => selector === 'input,textarea,select,button,[role="button"],a[href]' ? [fakeForm] : []
@@ -245,7 +297,7 @@ test('observation emits string controls when a form shadows name, id, and type',
 function emptyHrefScope() {
   const anchor = new FakeElement({ href: '/path' }, { tagName: 'A', href: '' });
   return {
-    Element: FakeElement,
+    ...domGlobals,
     document: { readyState: 'complete', querySelectorAll: selector => selector === 'a[href]' ? [anchor] : [] }
   };
 }
@@ -261,4 +313,85 @@ test('extraction falls back to the href attribute when the anchor href property 
   const script = buildExtractScript({ selector: 'a[href]', fields: ['href'] });
   const [row] = vm.runInNewContext(script, emptyHrefScope());
   assert.equal(row.href, '/path');
+});
+
+test('extraction reads form text, tag, and HTML when controls shadow tagName and textContent', () => {
+  const controls = ['tagName', 'textContent'].map(fakeInput);
+  const fakeForm = new FakeFormElement({}, {
+    elements: controls, textContent: 'Search', innerHTML: '<span>Search</span>'
+  });
+  shadowFormMembers(fakeForm, ...controls);
+  const [row] = vm.runInNewContext(buildExtractScript({ selector: 'form', fields: ['text', 'tag', 'html'] }), {
+    ...domGlobals,
+    document: { querySelectorAll: () => [fakeForm] }
+  });
+  assert.deepEqual({ ...row }, { index: 0, text: 'Search', tag: 'form', html: '<span>Search</span>' });
+});
+
+test('observation reads a form control row when an input shadows innerText', () => {
+  const controls = ['innerText', 'labels'].map(fakeInput);
+  const fakeForm = new FakeFormElement({ role: 'button' }, { elements: controls, innerText: '  Search\n  now  ' });
+  shadowFormMembers(fakeForm, ...controls);
+  const fields = ['controls'];
+  const result = vm.runInNewContext(buildObserveScript({ fields }), {
+    ...domGlobals,
+    document: {
+      readyState: 'complete',
+      querySelectorAll: selector => selector === 'input,textarea,select,button,[role="button"],a[href]' ? [fakeForm] : []
+    }
+  });
+  const [row] = selectObservedResult(result, fields).controls;
+  assert.deepEqual({ ...row }, {
+    tag: 'form', type: 'button', name: '', id: '', label: 'Search now', href: '', selector: 'form'
+  });
+});
+
+for (const builder of [buildObserveScript, buildOutlineScript]) {
+  test(`${builder.name} enumerates listed controls when an input shadows elements`, () => {
+    const elements = fakeInput('elements');
+    const submit = new FakeElement({ name: 'send' }, { tagName: 'BUTTON', type: 'submit', name: 'send' });
+    const fakeForm = new FakeFormElement({}, { elements: [elements, submit] });
+    shadowFormMembers(fakeForm, elements);
+    const fields = ['forms'];
+    const result = vm.runInNewContext(builder({ fields }), {
+      ...domGlobals,
+      document: { readyState: 'complete', forms: [fakeForm], querySelectorAll: () => [] },
+      location: { href: 'https://example.test/' }
+    });
+    const { forms } = builder === buildObserveScript ? selectObservedResult(result, fields) : result;
+    assert.deepEqual(Array.from(forms[0].controls, ({ tag, type, name }) => ({ tag, type, name })), [
+      { tag: 'input', type: 'text', name: 'elements' },
+      { tag: 'button', type: 'submit', name: 'send' }
+    ]);
+  });
+}
+
+test('observation fails closed when the form getter yields no valid collection', () => {
+  const fakeForm = new FakeFormElement({}, { elements: {} });
+  assert.throws(() => vm.runInNewContext(buildObserveScript({ fields: ['forms'] }), {
+    ...domGlobals,
+    document: { readyState: 'complete', forms: [fakeForm] }
+  }), /form controls unavailable/);
+});
+
+test('inspection computes form candidate hints when an input shadows matches', () => {
+  const matches = fakeInput('matches');
+  const fakeForm = new FakeFormElement({ role: 'listitem', 'aria-label': 'Search' }, {
+    elements: [matches], classList: ['css-generated', 'item']
+  });
+  shadowFormMembers(fakeForm, matches);
+  const peer = new FakeFormElement({ role: 'listitem' }, { elements: [], classList: ['item'] });
+  const { candidates } = vm.runInNewContext(buildInspectScript(), {
+    ...domGlobals,
+    document: {
+      title: 'Fixture',
+      querySelectorAll: selector => selector === 'form.item' || selector.includes('[role="listitem"]') ? [fakeForm, peer] : []
+    },
+    location: { href: 'https://example.test/' }
+  });
+  assert.equal(candidates.length, 1);
+  const [{ kind, selector, count, sampleFields }] = candidates;
+  assert.deepEqual({ kind, selector, count, sampleFields: Array.from(sampleFields) }, {
+    kind: 'form', selector: 'form.item', count: 2, sampleFields: ['text', 'tag', 'attr:aria-label']
+  });
 });

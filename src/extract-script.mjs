@@ -1,3 +1,50 @@
+const elementMemberHelpers = `
+const captureGetter = (ctor, name) => {
+  try { return Object.getOwnPropertyDescriptor(ctor?.prototype, name)?.get; } catch { return undefined; }
+};
+const captureMethod = (ctor, name) => {
+  try { const fn = ctor?.prototype?.[name]; return typeof fn === 'function' ? fn : undefined; } catch { return undefined; }
+};
+const tagNameGet = captureGetter(globalThis.Element, 'tagName');
+const innerHtmlGet = captureGetter(globalThis.Element, 'innerHTML');
+const classListGet = captureGetter(globalThis.Element, 'classList');
+const textContentGet = captureGetter(globalThis.Node, 'textContent');
+const innerTextGet = captureGetter(globalThis.HTMLElement, 'innerText');
+const formElementsGet = captureGetter(globalThis.HTMLFormElement, 'elements');
+const matchesFn = captureMethod(globalThis.Element, 'matches');
+const queryAllFn = captureMethod(globalThis.Element, 'querySelectorAll');
+const tagNameOf = (el) => { try { const v = tagNameGet?.call(el); return typeof v === 'string' ? v : ''; } catch { return ''; } };
+const innerHtmlOf = (el) => { try { const v = innerHtmlGet?.call(el); return typeof v === 'string' ? v : ''; } catch { return ''; } };
+const textContentOf = (el) => { try { const v = textContentGet?.call(el); return typeof v === 'string' ? v : ''; } catch { return ''; } };
+const innerTextOf = (el) => { try { const v = innerTextGet?.call(el); return typeof v === 'string' ? v : ''; } catch { return ''; } };
+const textOf = (el) => innerTextOf(el) || textContentOf(el);
+const matchesOf = (el, selector) => { try { return typeof matchesFn === 'function' ? !!matchesFn.call(el, selector) : false; } catch { return false; } };
+const queryAllOf = (el, selector) => { try { return typeof queryAllFn === 'function' ? Array.from(queryAllFn.call(el, selector)) : []; } catch { return []; } };
+const classListOf = (el) => { try { const list = classListGet?.call(el); return list ? Array.from(list).filter((item) => typeof item === 'string') : []; } catch { return []; } };
+const formControlsOf = (form) => {
+  let listed;
+  try { listed = formElementsGet?.call(form); } catch { listed = undefined; }
+  if (!listed || typeof listed !== 'object' || !Number.isSafeInteger(listed.length) || listed.length < 0) {
+    throw new Error('form controls unavailable');
+  }
+  const controls = Array.from(listed);
+  if (controls.length !== listed.length || controls.some((control) => control === null || typeof control !== 'object')) {
+    throw new Error('form controls unavailable');
+  }
+  return controls;
+};`;
+
+const labelTextHelper = `
+const labelTextOf = (el) => {
+  try {
+    const labels = el?.labels;
+    if (labels && typeof labels === 'object' && Number.isSafeInteger(labels.length) && labels.length > 0) {
+      return text(labels[0]);
+    }
+  } catch { /* fall through */ }
+  return '';
+};`;
+
 export function buildExtractScript({ selector = 'body', limit = 50, fields = ['text', 'href'] } = {}) {
   const normalizedFields = fields.map((field) => field.trim()).filter(Boolean);
   return `
@@ -17,10 +64,11 @@ const strProp = (el, name) => {
   if (typeof v === 'string' && v !== '') return v;
   return attrOf(el, name);
 };
+${elementMemberHelpers}
 const pick = (element, field) => {
-  if (field === 'text') return element.innerText || element.textContent || '';
-  if (field === 'html') return element.innerHTML || '';
-  if (field === 'tag') return element.tagName.toLowerCase();
+  if (field === 'text') return textOf(element);
+  if (field === 'html') return innerHtmlOf(element);
+  if (field === 'tag') return tagNameOf(element).toLowerCase();
   if (field === 'role') return attrOf(element, 'role');
   if (field === 'href') return strProp(element, 'href');
   if (field === 'src') return strProp(element, 'src');
@@ -39,7 +87,6 @@ return Array.from(document.querySelectorAll(selector)).slice(0, limit).map((elem
 export function buildOutlineScript({ linkLimit = 100 } = {}) {
   return `
 (() => {
-const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
 const attrOf = (el, name) => {
   try {
     const v = Element.prototype.getAttribute.call(el, name);
@@ -52,11 +99,14 @@ const strProp = (el, name) => {
   if (typeof v === 'string' && v !== '') return v;
   return attrOf(el, name);
 };
+${elementMemberHelpers}
+const text = (node) => textOf(node).trim().replace(/\\s+/g, ' ');
+${labelTextHelper}
 return ({
   title: document.title,
   url: location.href,
   headings: Array.from(document.querySelectorAll('h1,h2,h3')).map((node) => ({
-    level: node.tagName.toLowerCase(),
+    level: tagNameOf(node).toLowerCase(),
     text: text(node)
   })).filter((row) => row.text),
   links: Array.from(document.querySelectorAll('a[href]')).slice(0, ${Number(linkLimit) || 100}).map((node) => ({
@@ -69,19 +119,19 @@ return ({
     name: strProp(form, 'name'),
     method: (strProp(form, 'method') || 'get').toLowerCase(),
     action: strProp(form, 'action'),
-    controls: Array.from(form.elements).map((control) => ({
-      tag: control.tagName.toLowerCase(),
+    controls: formControlsOf(form).map((control) => ({
+      tag: tagNameOf(control).toLowerCase(),
       type: strProp(control, 'type'),
       name: strProp(control, 'name'),
       id: strProp(control, 'id'),
-      label: text(control.labels?.[0])
+      label: labelTextOf(control)
     }))
   })),
   tables: Array.from(document.querySelectorAll('table')).map((table, index) => ({
     index,
     caption: text(table.caption),
-    headers: Array.from(table.querySelectorAll('th')).map((node) => text(node)).filter(Boolean),
-    rows: table.querySelectorAll('tbody tr, tr').length
+    headers: queryAllOf(table, 'th').map((node) => text(node)).filter(Boolean),
+    rows: queryAllOf(table, 'tbody tr, tr').length
   }))
 });
 })()
@@ -167,7 +217,6 @@ export function buildObserveScript({ fields, linkLimit = 25, controlLimit = 40, 
   const selected = resolveObserveFields(fields);
   return `
 (() => {
-const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
 const attrOf = (el, name) => {
   try {
     const v = Element.prototype.getAttribute.call(el, name);
@@ -180,24 +229,28 @@ const strProp = (el, name) => {
   if (typeof v === 'string' && v !== '') return v;
   return attrOf(el, name);
 };
+${elementMemberHelpers}
+const text = (node) => textOf(node).trim().replace(/\\s+/g, ' ');
+${labelTextHelper}
 const esc = (value) => globalThis.CSS?.escape ? CSS.escape(value) : String(value).replace(/"/g, '\\\\"');
 const selectorFor = (node) => {
-  if (!node?.tagName) return '';
-  const tag = node.tagName.toLowerCase();
+  const tag = tagNameOf(node);
+  if (!tag) return '';
+  const lowerTag = tag.toLowerCase();
   const id = strProp(node, 'id');
   if (id) return \`#\${esc(id)}\`;
   const name = strProp(node, 'name');
-  if (name) return \`\${tag}[name="\${esc(name)}"]\`;
+  if (name) return \`\${lowerTag}[name="\${esc(name)}"]\`;
   const label = attrOf(node, 'aria-label');
-  if (label) return \`\${tag}[aria-label="\${esc(label)}"]\`;
-  return tag;
+  if (label) return \`\${lowerTag}[aria-label="\${esc(label)}"]\`;
+  return lowerTag;
 };
 const controls = () => Array.from(document.querySelectorAll('input,textarea,select,button,[role="button"],a[href]')).slice(0, ${Number(controlLimit) || 40}).map((node) => ({
-  tag: node.tagName.toLowerCase(),
+  tag: tagNameOf(node).toLowerCase(),
   type: strProp(node, 'type') || attrOf(node, 'role') || '',
   name: strProp(node, 'name'),
   id: strProp(node, 'id'),
-  label: text(node.labels?.[0]) || attrOf(node, 'aria-label') || text(node),
+  label: labelTextOf(node) || attrOf(node, 'aria-label') || text(node),
   href: strProp(node, 'href'),
   selector: selectorFor(node)
 }));
@@ -212,7 +265,7 @@ const read = {
     tables: document.querySelectorAll('table').length
   }),
   headings: () => Array.from(document.querySelectorAll('h1,h2,h3')).slice(0, 12).map((node) => ({
-    level: node.tagName.toLowerCase(),
+    level: tagNameOf(node).toLowerCase(),
     text: text(node)
   })).filter((row) => row.text),
   links: () => Array.from(document.querySelectorAll('a[href]')).slice(0, ${Number(linkLimit) || 25}).map((node) => ({
@@ -225,12 +278,12 @@ const read = {
     name: strProp(form, 'name'),
     method: (strProp(form, 'method') || 'get').toLowerCase(),
     action: strProp(form, 'action'),
-    controls: Array.from(form.elements).slice(0, 20).map((control) => ({
-      tag: control.tagName.toLowerCase(),
+    controls: formControlsOf(form).slice(0, 20).map((control) => ({
+      tag: tagNameOf(control).toLowerCase(),
       type: strProp(control, 'type'),
       name: strProp(control, 'name'),
       id: strProp(control, 'id'),
-      label: text(control.labels?.[0]) || attrOf(control, 'aria-label')
+      label: labelTextOf(control) || attrOf(control, 'aria-label')
     }))
   })),
   controls,
@@ -245,7 +298,6 @@ return Object.fromEntries(${JSON.stringify(selected ?? OBSERVE_FIELDS)}.map(fiel
 export function buildInspectScript({ candidateLimit = 20, sampleLimit = 3 } = {}) {
   return `
 (() => {
-const text = (node) => (node?.innerText || node?.textContent || '').trim().replace(/\\s+/g, ' ');
 const attrOf = (el, name) => {
   try {
     const v = Element.prototype.getAttribute.call(el, name);
@@ -258,22 +310,25 @@ const strProp = (el, name) => {
   if (typeof v === 'string' && v !== '') return v;
   return attrOf(el, name);
 };
+${elementMemberHelpers}
+const text = (node) => textOf(node).trim().replace(/\\s+/g, ' ');
 const esc = (value) => globalThis.CSS?.escape ? CSS.escape(value) : String(value).replace(/"/g, '\\\\"');
 const selectorFor = (node) => {
-  if (!node?.tagName) return '';
-  const tag = node.tagName.toLowerCase();
+  const tag = tagNameOf(node);
+  if (!tag) return '';
+  const lowerTag = tag.toLowerCase();
   const id = strProp(node, 'id');
   if (id) return \`#\${esc(id)}\`;
   const testId = attrOf(node, 'data-testid') || attrOf(node, 'data-test') || attrOf(node, 'data-qa');
-  if (testId) return \`\${tag}[data-testid="\${esc(testId)}"],\${tag}[data-test="\${esc(testId)}"],\${tag}[data-qa="\${esc(testId)}"]\`;
-  const cls = Array.from(node.classList || []).filter((item) => item && !/^css-/.test(item)).slice(0, 2);
-  if (cls.length) return \`\${tag}.\${cls.map(esc).join('.')}\`;
-  return tag;
+  if (testId) return \`\${lowerTag}[data-testid="\${esc(testId)}"],\${lowerTag}[data-test="\${esc(testId)}"],\${lowerTag}[data-qa="\${esc(testId)}"]\`;
+  const cls = classListOf(node).filter((item) => item && !/^css-/.test(item)).slice(0, 2);
+  if (cls.length) return \`\${lowerTag}.\${cls.map(esc).join('.')}\`;
+  return lowerTag;
 };
 const fieldHints = (node) => {
   const hints = ['text', 'tag'];
-  if (node.matches?.('a[href]')) hints.push('href');
-  if (node.matches?.('img[src],source[src]')) hints.push('src', 'attr:alt');
+  if (matchesOf(node, 'a[href]')) hints.push('href');
+  if (matchesOf(node, 'img[src],source[src]')) hints.push('src', 'attr:alt');
   for (const name of ['title', 'aria-label', 'datetime', 'data-testid']) {
     if (attrOf(node, name)) hints.push(\`attr:\${name}\`);
   }
@@ -297,7 +352,7 @@ const repeated = Array.from(candidateMap.values())
   .sort((a, b) => b.count - a.count)
   .slice(0, ${Number(candidateLimit) || 20})
   .map(({ node, selector, count }) => ({
-    kind: node.tagName.toLowerCase(),
+    kind: tagNameOf(node).toLowerCase(),
     selector,
     count,
     sampleFields: fieldHints(node),
@@ -307,8 +362,8 @@ const tables = Array.from(document.querySelectorAll('table')).slice(0, 10).map((
   index,
   selector: selectorFor(table),
   caption: text(table.caption),
-  headers: Array.from(table.querySelectorAll('th')).map((node) => text(node)).filter(Boolean),
-  rows: table.querySelectorAll('tbody tr, tr').length
+  headers: queryAllOf(table, 'th').map((node) => text(node)).filter(Boolean),
+  rows: queryAllOf(table, 'tbody tr, tr').length
 }));
 const links = {
   selector: 'a[href]',
