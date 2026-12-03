@@ -27,6 +27,13 @@ function readText(filePath) {
   }
 }
 
+function readSourceGroup(rootDir, entryFile, partFiles) {
+  const srcDir = path.join(rootDir, 'src');
+  const entryText = readText(path.join(srcDir, entryFile));
+  if (!entryText) return '';
+  return [entryText, ...partFiles.map((name) => readText(path.join(srcDir, name)))].join('\n');
+}
+
 function readJson(filePath) {
   try {
     return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -72,8 +79,12 @@ export function buildReadinessAudit(options = {}) {
   const generatedAt = options.generatedAt || new Date().toISOString();
   const packageJson = readJson(path.join(rootDir, 'package.json')) || {};
   const scripts = packageJson.scripts || {};
-  const cliText = readText(path.join(rootDir, 'src/cli.mjs'));
-  const mcpText = readText(path.join(rootDir, 'src/mcp-server.mjs'));
+  const cliText = readSourceGroup(rootDir, 'cli.mjs', [
+    'cli-commands-1.mjs', 'cli-commands-2.mjs', 'cli-commands-3.mjs', 'cli-help.mjs', 'cli-support.mjs'
+  ]);
+  const mcpText = readSourceGroup(rootDir, 'mcp-server.mjs', [
+    'mcp-calls-1.mjs', 'mcp-calls-2.mjs', 'mcp-support.mjs', 'mcp-tools-1.mjs', 'mcp-tools-2.mjs'
+  ]);
   const controlStatusText = readText(path.join(rootDir, 'src/control-status.mjs'));
   const policy = readJson(path.join(rootDir, 'config/example-policy.json')) || {};
   const gitignore = readText(path.join(rootDir, '.gitignore'));
