@@ -1,6 +1,7 @@
 // Helpers shared by the CLI command parts (split out of the former src/cli.mjs).
 import fs from 'node:fs';
 import { assertAllowedUrl, profilePath } from './policy.mjs';
+import { resolveObserveFields } from './extract-script.mjs';
 
 // Returned by a command part when the requested command is not one of its own.
 export const NOT_HANDLED = Symbol('sba.cli.not-handled');
@@ -26,6 +27,11 @@ export function parseArgs(argv) {
     }
   }
   return { command, flags, positional };
+}
+
+export function observationFieldsFromFlags(flags, policy) {
+  const requested = flags.fields === undefined ? undefined : String(flags.fields).split(',').map(field => field.trim());
+  return resolveObserveFields(requested, policy.observeFields);
 }
 
 export function ensureDirs(policy, profileName) {

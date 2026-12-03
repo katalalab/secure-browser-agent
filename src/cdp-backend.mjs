@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { listProcessCommandLines } from './process-list.mjs';
-import { buildExtractScript, buildInspectScript, buildObserveScript, buildOutlineScript } from './extract-script.mjs';
+import { buildExtractScript, buildInspectScript, buildObserveScript, resolveObserveFields, selectObservedResult, buildOutlineScript } from './extract-script.mjs';
 import { sleep } from './common.mjs';
 
 const DEFAULT_CDP_LAUNCH_TIMEOUT_MS = 30000;
@@ -39,6 +39,7 @@ function recipeCanRetryAfterTransientCdpClose(recipe = {}) {
 
 export const __test = {
   isCdpSocketClosedError,
+  observeDocument,
   recipeCanRetryAfterTransientCdpClose,
   waitForCdpVersion,
   chromeProfileProcessMatches,
@@ -1176,19 +1177,33 @@ export async function outlineWithCdp(url, profileDir, options = {}) {
   }, options);
 }
 
+async function observeDocument(client, options) {
+  const expression = buildObserveScript(options);
+  if (!options.fields) return evaluate(client, expression);
+  try {
+    return selectObservedResult(await evaluate(client, expression), options.fields);
+  } catch (error) {
+    // Keep a fixed transport message so runRecipeWithCdp can still retry a transient disconnect.
+    if (isCdpSocketClosedError(error)) throw new Error('CDP socket closed');
+    throw new Error('observation unavailable');
+  }
+}
+
 export async function observeWithCdp(url, profileDir, options = {}) {
+  resolveObserveFields(options.fields);
   return withCdpPage(profileDir, async (client) => {
     await navigateOrSetContent(client, url);
-    return evaluate(client, buildObserveScript(options));
+    return observeDocument(client, options);
   }, options);
 }
 
 export async function observeWithCdpPort(url, port, options = {}) {
+  resolveObserveFields(options.fields);
   let client;
   try {
     ({ client } = await openCdpPage(port));
     await navigateOrSetContent(client, url);
-    return await evaluate(client, buildObserveScript(options));
+    return await observeDocument(client, options);
   } finally {
     if (client) {
       try {
@@ -1500,11 +1515,12 @@ async function executeRecipeSteps(client, recipe, steps, options = {}, { current
         linkLimit: Number(step.linkLimit || 100)
       }));
     } else if (type === 'observe') {
-      output = await evaluate(client, buildObserveScript({
+      output = await observeDocument(client, {
+        fields: resolveObserveFields(step.fields, options.observeFields),
         linkLimit: Number(step.linkLimit || 25),
         controlLimit: Number(step.controlLimit || 40),
         textLimit: Number(step.textLimit || 600)
-      }));
+      });
     } else if (type === 'inspect') {
       output = await evaluate(client, buildInspectScript({
         candidateLimit: Number(step.candidateLimit || step['candidate-limit'] || 20),
@@ -1548,6 +1564,11 @@ function searchStatusFromOutline({ provider = 'duckduckgo', query = '', outline 
 export async function runRecipeWithCdp(recipe, profileDir, options = {}) {
   if (!recipe || typeof recipe !== 'object') throw new Error('recipe must be a JSON object');
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
+  for (let index = 0; index < steps.length; index += 1) {
+    if (!Object.hasOwn(steps, index)) throw new Error('recipe steps must not contain holes');
+    const step = steps[index];
+    if ((step.type || step.action) === 'observe') resolveObserveFields(step.fields, options.observeFields);
+  }
   const urls = Array.isArray(recipe.urls) ? recipe.urls : [];
   if (!recipe.url && urls.length === 0 && steps.every((step) => (step.type || step.action) !== 'goto')) {
     throw new Error('recipe requires a top-level url, urls array, or a goto step');

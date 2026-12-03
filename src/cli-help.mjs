@@ -111,7 +111,7 @@ Commands:
   snapshot [--profile name] [--json]
   extract <url> --selector <css> [--fields text,href,attr:data-id] [--limit 50] [--engine chrome|lightpanda] [--state-only]
   outline <url> [--profile name] [--out file.json]
-  observe-cdp <url> [--profile name] [--out file.json] [--daemon]
+  observe-cdp <url> [--fields title,counts] [--profile name] [--out file.json] [--daemon]
   analyze-cdp <url> [--profile name] [--out file.json] [--daemon]
   scrape-cdp <url> [--profile name] [--selector css] [--suggestion 0] [--fields text,href] [--limit 50] [--out file.json|file.csv] [--format json|csv] [--daemon]
   inspect-cdp <url> [--profile name] [--out file.json] [--daemon]

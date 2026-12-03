@@ -410,12 +410,12 @@
    "observeWithCdp": {
     "kind": "function",
     "length": 2,
-    "sourceSha256": "35ee7d354e45fa6bd91a95f56e2c1bbceb71a88d6209988b04feee35a3602bb0"
+    "sourceSha256": "c48a3e304569f3ac7285dc208fb1e3df02b53daead1ba83eac5cbc3e935374a3"
    },
    "observeWithCdpPort": {
     "kind": "function",
     "length": 2,
-    "sourceSha256": "47c652ff09e4fa087d83fe88410517be76751bf2108294b6c5b0e2adef845a1e"
+    "sourceSha256": "0dd9930f269d5e2015e105a35ab3a3488a04eaa4e4ef9c660f39a5de27b8ea9c"
    },
    "openCdpProfile": {
     "kind": "function",
@@ -430,7 +430,7 @@
    "runRecipeWithCdp": {
     "kind": "function",
     "length": 2,
-    "sourceSha256": "a94e364a479ae3ae22efb64f9c8519efad47d77df7c6b00a16895db650ae0854"
+    "sourceSha256": "f57607b440d291e8dd790253f59808bd2456939fc89d9ee6faf56849424a8dfe"
    },
    "scrapeWithCdp": {
     "kind": "function",
@@ -832,22 +832,32 @@
    "buildExtractScript": {
     "kind": "function",
     "length": 0,
-    "sourceSha256": "5348e5ef0358a417fc40ec322dd4c26dcac164143ed8269b2d6bd0267fc893bc"
+    "sourceSha256": "dad2233da68ecc881eb56255cc3577abe801e779db0fa2e73cc1c5fa1324ff82"
    },
    "buildInspectScript": {
     "kind": "function",
     "length": 0,
-    "sourceSha256": "6921a598a2c7b59562a6b0a00349352fc1f215ae327cc1c95763480caea0676d"
+    "sourceSha256": "dc1a2aa7b70a0f5f581fa381be00268b738a99d318b7696d3b7a29c876dd4662"
    },
    "buildObserveScript": {
     "kind": "function",
     "length": 0,
-    "sourceSha256": "7f827a611c5a01d595a999d89b90bb4428fa26806b9806d42c2ed9ba450ad419"
+    "sourceSha256": "95acf583496e7f470cc5620c753072212796e16106ec320745f0c48b676daecc"
    },
    "buildOutlineScript": {
     "kind": "function",
     "length": 0,
-    "sourceSha256": "f56835bf3c92d9064d6bc8d5ff9a02881dbf606b798fa5fe6ff26586be2dc0f7"
+    "sourceSha256": "e80c65188c570b6b96102bafafd12b545e608bc9d924dd4dc2341fff89c9ff4b"
+   },
+   "resolveObserveFields": {
+    "kind": "function",
+    "length": 2,
+    "sourceSha256": "573bcdc0fa916e00f15ce847111cba2a45c53b86ee388482e49238b876dd3c8b"
+   },
+   "selectObservedResult": {
+    "kind": "function",
+    "length": 2,
+    "sourceSha256": "a40631a62cbe76f98916309a08d8b87fcf825a41268842f5461d4ee4a9a7d016"
    }
   },
   "src/github-repo-research.mjs": {

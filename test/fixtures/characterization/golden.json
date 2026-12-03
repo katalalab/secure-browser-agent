@@ -3019,8 +3019,8 @@
    {
     "argv": "help",
     "exit": 0,
-    "stdoutBytes": 29333,
-    "stdoutSha256": "5c894d4ef891563a69fee9c3930a1d955585655717158c888f1577c2511ad96f",
+    "stdoutBytes": 29357,
+    "stdoutSha256": "4c9eb9653bc4937e6a1499d810ac320e9eb5c4ed4a8111b07e377e33d593ad3d",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }
@@ -3039,8 +3039,8 @@
    {
     "argv": "",
     "exit": 0,
-    "stdoutBytes": 29333,
-    "stdoutSha256": "5c894d4ef891563a69fee9c3930a1d955585655717158c888f1577c2511ad96f",
+    "stdoutBytes": 29357,
+    "stdoutSha256": "4c9eb9653bc4937e6a1499d810ac320e9eb5c4ed4a8111b07e377e33d593ad3d",
     "stderrBytes": 0,
     "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
    }

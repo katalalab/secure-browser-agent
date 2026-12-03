@@ -8,7 +8,7 @@ import { summarizeHarFile } from './har.mjs';
 import { outlineWithPlaywright } from './playwright-adapter.mjs';
 import { assertAllowedUrl, assertEngineAllowed, loadPolicy, profilePath, redact, statePath } from './policy.mjs';
 import { applyOwnedReap, planOwnedReap } from './reap-owned.mjs';
-import { buildExtractScript, buildObserveScript, buildOutlineScript } from './extract-script.mjs';
+import { buildExtractScript, buildObserveScript, selectObservedResult, buildOutlineScript } from './extract-script.mjs';
 import { safeOutputPath, writeOutput } from './output.mjs';
 import { addTargetOperateStep, addTargetUrls, applyTargetPermissions, buildTargetRunStatus, formatTargetRunStatusCompact, loadTargetAutostart, removeTargetAutostart, resolveTargetAutostart, resolveTargetDaemon, resolveTargetLogin, resolveTargetPack, resolveTargetPermissions, resolveTargetRun, resolveTargetScrape, targetAutostartStatus, targetLoginHandoff, targetPermissionStatus, unloadTargetAutostart, writeTargetAutostart, writeTargetPermissions } from './target-pack.mjs';
 import { profileStatus } from './profile-status.mjs';
@@ -21,7 +21,7 @@ import { buildTargetAuthCheck, buildTargetAuthWatch, formatTargetAuthCheckCompac
 import { buildTargetCandidatePlan, buildTargetCandidatePlanStatus, buildTargetCandidatePlanWatch, formatTargetCandidatePlanCompact, formatTargetCandidatePlanMarkdown, formatTargetCandidatePlanStatusCompact, formatTargetCandidatePlanWatchCompact, writeTargetCandidatePlan } from './target-candidate-plan.mjs';
 import { buildTargetApprovalPack, buildTargetApprovalPreflight, buildTargetApprovalResume, buildTargetApprovalResumeStatus, buildTargetApprovalResumeWatch, buildTargetApprovalStatus, formatTargetApprovalPackCompact, formatTargetApprovalPackMarkdown, formatTargetApprovalPreflightCompact, formatTargetApprovalResumeCompact, formatTargetApprovalResumeStatusCompact, formatTargetApprovalResumeWatchCompact, formatTargetApprovalStatusCompact, writeTargetApprovalPack } from './target-approval-pack.mjs';
 import { toPosixPath } from './output.mjs';
-import { NOT_HANDLED, assertRecipeAllowed, ensureDirs, expandRecipeSearchSteps, isDataUrl, printJson, readJsonFile, searchStatus, searchUrl } from './cli-support.mjs';
+import { NOT_HANDLED, assertRecipeAllowed, ensureDirs, expandRecipeSearchSteps, isDataUrl, observationFieldsFromFlags, printJson, readJsonFile, searchStatus, searchUrl } from './cli-support.mjs';
 
 export async function runCommandsPart3({ command, flags, positional, policy, profileName, engine, outputMetadata }) {
 if (command === 'target-candidate-plan') {
@@ -551,6 +551,7 @@ if (command === 'target-candidate-plan') {
     const recipe = expandRecipeSearchSteps(readJsonFile(target.recipe));
     assertRecipeAllowed(recipe, targetPolicy);
     const output = await runRecipeWithCdp(recipe, profilePath(targetPolicy, target.profile), {
+      observeFields: targetPolicy.observeFields,
       daemon: Boolean(flags.daemon),
       afterActionMs: Number(flags['after-action-ms'] || 100),
       allowedOrigins: targetPolicy.allowedOrigins || [],
@@ -728,19 +729,36 @@ if (command === 'target-candidate-plan') {
   if (command === 'observe') {
     const url = positional[0];
     assertAllowedUrl(url, policy);
+    const fields = observationFieldsFromFlags(flags, policy);
     const script = buildObserveScript({
+      fields,
       linkLimit: Number(flags['link-limit'] || 25),
       controlLimit: Number(flags['control-limit'] || 40),
       textLimit: Number(flags['text-limit'] || 600)
     });
     const browserArgs = sessionArgs(policy, profileName, { engine, stateOnly: flags['state-only'], skipAllowedDomains: isDataUrl(url) });
-    await runAgentBrowser([...browserArgs, 'open', url]);
-    const result = await runAgentBrowser([...browserArgs, 'eval', '--stdin'], { stdin: script });
-    try {
-      writeOutput(policy, flags, redact(JSON.parse(result.stdout), policy), { ...outputMetadata, url });
-    } catch {
-      process.stdout.write(result.stdout);
+    const read = async () => {
+      await runAgentBrowser([...browserArgs, 'open', url]);
+      return runAgentBrowser([...browserArgs, 'eval', '--stdin'], { stdin: script });
+    };
+    if (!fields) {
+      const result = await read();
+      try {
+        writeOutput(policy, flags, redact(JSON.parse(result.stdout), policy), { ...outputMetadata, url });
+      } catch {
+        process.stdout.write(result.stdout);
+      }
+      return;
     }
+
+    let value;
+    try {
+      const result = await read();
+      value = selectObservedResult(JSON.parse(result.stdout), fields);
+    } catch {
+      throw new Error('observation unavailable');
+    }
+    writeOutput(policy, flags, redact(value, policy), { command, profile: profileName, engine, fields });
     return;
   }
 
@@ -771,13 +789,15 @@ if (command === 'target-candidate-plan') {
   if (command === 'observe-cdp') {
     const url = positional[0];
     assertAllowedUrl(url, policy);
+    const fields = observationFieldsFromFlags(flags, policy);
     const output = await observeWithCdp(url, profilePath(policy, profileName), {
+      fields,
       daemon: Boolean(flags.daemon),
       linkLimit: Number(flags['link-limit'] || 25),
       controlLimit: Number(flags['control-limit'] || 40),
       textLimit: Number(flags['text-limit'] || 600)
     });
-    writeOutput(policy, flags, redact(output, policy), { ...outputMetadata, url });
+    writeOutput(policy, flags, redact(output, policy), fields ? { command, profile: profileName, engine, fields } : { ...outputMetadata, url });
     return;
   }
 
@@ -955,6 +975,7 @@ if (command === 'target-candidate-plan') {
     const recipe = expandRecipeSearchSteps(readJsonFile(positional[0]));
     assertRecipeAllowed(recipe, policy);
     const output = await runRecipeWithCdp(recipe, profilePath(policy, profileName), {
+      observeFields: policy.observeFields,
       daemon: Boolean(flags.daemon),
       afterActionMs: Number(flags['after-action-ms'] || 100),
       artifactDir: policy.outputDir,

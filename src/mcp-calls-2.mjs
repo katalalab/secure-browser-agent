@@ -740,6 +740,7 @@ if (name === 'sba_completion_proof_bundle_status') {
     const recipe = expandRecipeSearchSteps(readJson(target.recipe));
     assertRecipeAllowed(recipe, policy);
     const output = await runRecipeWithCdp(recipe, profilePath(policy, target.profile), {
+      observeFields: policy.observeFields,
       daemon: Boolean(args.daemon),
       afterActionMs: Number(args.afterActionMs || 100),
       allowedOrigins: policy.allowedOrigins || [],
