@@ -39,6 +39,7 @@ function recipeCanRetryAfterTransientCdpClose(recipe = {}) {
 
 export const __test = {
   isCdpSocketClosedError,
+  observeDocument,
   recipeCanRetryAfterTransientCdpClose,
   waitForCdpVersion,
   chromeProfileProcessMatches,
@@ -1181,7 +1182,9 @@ async function observeDocument(client, options) {
   if (!options.fields) return evaluate(client, expression);
   try {
     return selectObservedResult(await evaluate(client, expression), options.fields);
-  } catch {
+  } catch (error) {
+    // Keep a fixed transport message so runRecipeWithCdp can still retry a transient disconnect.
+    if (isCdpSocketClosedError(error)) throw new Error('CDP socket closed');
     throw new Error('observation unavailable');
   }
 }

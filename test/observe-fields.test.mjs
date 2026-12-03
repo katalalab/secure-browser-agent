@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { buildExtractScript, buildInspectScript, buildObserveScript, buildOutlineScript, resolveObserveFields, selectObservedResult } from '../src/extract-script.mjs';
-import { observeWithCdp, observeWithCdpPort, runRecipeWithCdp } from '../src/cdp-backend.mjs';
+import { __test as cdpBackendTest, observeWithCdp, observeWithCdpPort, runRecipeWithCdp } from '../src/cdp-backend.mjs';
 
 class FakeNode {
   constructor(attrs, { textContent = '' } = {}) {
@@ -425,5 +425,25 @@ test('inspection computes form candidate hints when an input shadows matches', (
   const [{ kind, selector, count, sampleFields }] = candidates;
   assert.deepEqual({ kind, selector, count, sampleFields: Array.from(sampleFields) }, {
     kind: 'form', selector: 'form.item', count: 2, sampleFields: ['text', 'tag', 'attr:aria-label']
+  });
+});
+
+test('field-limited observation keeps socket-close errors retryable and hides other failures', async () => {
+  const failingClient = (error) => ({ send: async () => { throw error; } });
+  const fields = ['title'];
+
+  for (const message of ['CDP socket closed', 'CDP socket is not open for Runtime.evaluate']) {
+    await assert.rejects(cdpBackendTest.observeDocument(failingClient(new Error(message)), { fields }), (error) => {
+      assert.equal(error.message, 'CDP socket closed');
+      assert.equal(cdpBackendTest.isCdpSocketClosedError(error), true);
+      return true;
+    });
+  }
+
+  const pageError = { send: async () => ({ exceptionDetails: { text: 'secret page text' } }) };
+  await assert.rejects(cdpBackendTest.observeDocument(pageError, { fields }), (error) => {
+    assert.equal(error.message, 'observation unavailable');
+    assert.equal(cdpBackendTest.isCdpSocketClosedError(error), false);
+    return true;
   });
 });
